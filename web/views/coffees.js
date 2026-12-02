@@ -42,8 +42,11 @@ function keyedSelect(name, keys, value, labelOf) {
  * usually added with just those, and the details come later on its page.
  * The folded fields stay in the form, so readForm reads them either way.
  */
-function form(c = {}, submitLabel, { compact = false } = {}) {
-  const input = (name, type) => `<div class="field"><label>${t("coffees." + name)}</label><input name="${name}" type="${type}" ${type === "number" ? 'step="0.1" min="0"' : ""} value="${esc(c[name] ?? "")}" ${name === "name" ? "required" : ""}></div>`;
+function form(c = {}, submitLabel, { compact = false, roasters = [] } = {}) {
+  const input = (name, type) => `<div class="field"><label>${t("coffees." + name)}</label><input name="${name}" type="${type}" ${type === "number" ? 'step="0.1" min="0"' : ""} value="${esc(c[name] ?? "")}" ${name === "name" ? "required" : ""}${name === "roaster" ? ' list="roasters" autocomplete="off"' : ""}></div>`;
+  // Roasters typed before, offered as the roaster is typed: a coffee's
+  // identity is name + roaster, so a second spelling makes a second coffee.
+  const roasterList = `<datalist id="roasters">${roasters.map((r) => `<option value="${esc(r)}"></option>`).join("")}</datalist>`;
   const rest = `
       <div class="grid cols-3">${input("origin", "text")}${keyedSelect("process", PROCESSES, c.process, processLabel)}${keyedSelect("roast_level", ROAST_LEVELS, c.roast_level, roastLabel)}</div>
       <div class="grid cols-3">${input("bag_g", "number")}${input("target_time_min_s", "number")}${input("target_time_max_s", "number")}</div>
@@ -51,16 +54,31 @@ function form(c = {}, submitLabel, { compact = false } = {}) {
       <p class="faint small">${t("coffees.targets_hint")}</p>`;
   const button = `<button class="btn primary" type="submit">${submitLabel}</button>`;
   if (compact) return `
-    <form class="form" id="cf">
+    <form class="form" id="cf">${roasterList}
       <div class="coffee-new-basic">${input("name", "text")}${input("roaster", "text")}${button}</div>
       <details class="coffee-new-more"><summary>${t("coffees.more")}</summary><div class="form">${rest}</div></details>
     </form>`;
   return `
-    <form class="form" id="cf">
+    <form class="form" id="cf">${roasterList}
       <div class="grid cols-2">${input("name", "text")}${input("roaster", "text")}</div>
       ${rest}
       <div class="row">${button}</div>
     </form>`;
+}
+
+/** Each roaster once, case and apostrophe style aside, the most used spelling first. */
+function knownRoasters(coffees) {
+  const byKey = new Map();
+  for (const c of coffees) {
+    const r = c.roaster?.trim();
+    if (!r) continue;
+    // ’ and ' are one key: a phone keyboard types one, a desktop the other.
+    const key = r.toLocaleLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, " ");
+    const entry = byKey.get(key) ?? { name: r, n: 0 };
+    entry.n += 1;
+    byKey.set(key, entry);
+  }
+  return [...byKey.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).map((e) => e.name);
 }
 
 function readForm(f) {
@@ -107,7 +125,7 @@ async function renderList(view) {
     <h1>${t("coffees.title")}</h1>
     <section class="card">
       <div class="card-head"><h2>${t("coffees.new")}</h2></div>
-      ${form({}, t("coffees.save"), { compact: true })}
+      ${form({}, t("coffees.save"), { compact: true, roasters: knownRoasters(coffees) })}
     </section>
     <section class="card">
       <div class="card-head"><h2>${t("coffees.list")}</h2></div>
@@ -130,7 +148,8 @@ async function renderDetail(view, id) {
     return;
   }
   const { coffee: c, shots, setups, aging, bags } = data;
-  const { suggestion: sug } = await api.suggestion(id);
+  const [{ suggestion: sug }, { coffees: all }] = await Promise.all([api.suggestion(id), api.coffees(true)]);
+  const roasters = knownRoasters(all);
   const suggestionLine = sug.source === "none" ? "" : `<p class="small muted" style="margin:-4px 0 14px">${t("dialin.start", { grind: sug.grind_setting ?? "?", dose: sug.dose_g ?? "?" })} <span class="faint">${t("dialin.source." + sug.source, { coffee: sug.from_coffee ?? "" })}${sug.seconds != null ? ` · ${sug.seconds} s · ${fmt.ratio(sug.ratio)}${sug.rating != null ? " · ★ " + sug.rating : ""}` : ""}</span></p>`;
   const bagRow = (b) => `<tr class="${b.current ? "current" : ""}">
     <td>${b.roast_date ?? "–"}${b.current ? ` <span class="pill accent">${t("coffees.in_use")}</span>` : ""}</td>
@@ -184,7 +203,7 @@ async function renderDetail(view, id) {
       <div class="col">
         <section class="card">
           <div class="card-head"><h2>${t("coffees.details")}</h2></div>
-          ${form(c, t("coffees.save"))}
+          ${form(c, t("coffees.save"), { roasters })}
         </section>
         <section class="card">
           <div class="card-head"><h2>${t("coffees.periods")}</h2></div>
