@@ -109,7 +109,8 @@ async function renderList(view) {
   const row = (c) => `
     <a class="shot-row no-spark" href="#/coffees/${c.id}">
       <div class="main">
-        <div class="title"><b>${c.name}</b><span class="muted">${c.roaster ?? ""}</span>${c.in_use ? `<span class="pill accent">${t("coffees.in_use")}</span>` : ""}${c.archived ? `<span class="pill">${t("coffees.archived")}</span>` : ""}</div>
+        <div class="title"><b>${esc(c.name)}</b>${c.in_use ? `<span class="pill accent">${t("coffees.in_use")}</span>` : ""}${c.archived ? `<span class="pill">${t("coffees.archived")}</span>` : ""}</div>
+        ${c.roaster ? `<div class="muted" style="font-size:.9rem;margin-top:1px">${esc(c.roaster)}</div>` : ""}
         <div class="meta">${[c.origin, processLabel(c.process), roastLabel(c.roast_level)].filter(Boolean).join(" · ") || "&nbsp;"}</div>
       </div>
       <div class="nums num">
