@@ -401,6 +401,7 @@
   "coffees.use": "Přejít na tuhle kávu",
   "coffees.now_in_use": "Od teď se mele {name}.",
   "coffees.now_in_use_grind": "Od teď se mele {name}, na {grind}.",
+  "coffees.more": "Další údaje: původ, zpracování, balení, cíle",
   "coffees.save_grind": "Uložit hrubost",
   "coffees.grind_saved": "Hrubost {grind} uložena.",
   "coffees.grind_hint": "Nasadí kávu na této hrubosti. Předvyplněná je ta, na které se mlela naposledy.",

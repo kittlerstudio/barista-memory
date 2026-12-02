@@ -401,6 +401,7 @@
   "coffees.use": "Switch to this coffee",
   "coffees.now_in_use": "{name} is in use from now.",
   "coffees.now_in_use_grind": "{name} is in use from now, at grind {grind}.",
+  "coffees.more": "More: origin, process, bag, targets",
   "coffees.save_grind": "Save grind",
   "coffees.grind_saved": "Grind {grind} saved.",
   "coffees.grind_hint": "Puts the coffee to use at this grind. Filled in with the one it was last ground at.",

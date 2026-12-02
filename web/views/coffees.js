@@ -36,16 +36,30 @@ function keyedSelect(name, keys, value, labelOf) {
   return `<div class="field"><label>${t("coffees." + name)}</label><select name="${name}"><option value="">–</option>${options.map((k) => `<option value="${k}" ${k === value ? "selected" : ""}>${labelOf(k)}</option>`).join("")}</select></div>`;
 }
 
-function form(c = {}, submitLabel) {
-  const input = (name, type) => `<div class="field"><label>${t("coffees." + name)}</label><input name="${name}" type="${type}" ${type === "number" ? 'step="0.1" min="0"' : ""} value="${c[name] ?? ""}" ${name === "name" ? "required" : ""}></div>`;
+/**
+ * The coffee form. `compact` (the new-coffee card) shows only the name and
+ * roaster beside the button and folds the rest under "more": a coffee is
+ * usually added with just those, and the details come later on its page.
+ * The folded fields stay in the form, so readForm reads them either way.
+ */
+function form(c = {}, submitLabel, { compact = false } = {}) {
+  const input = (name, type) => `<div class="field"><label>${t("coffees." + name)}</label><input name="${name}" type="${type}" ${type === "number" ? 'step="0.1" min="0"' : ""} value="${esc(c[name] ?? "")}" ${name === "name" ? "required" : ""}></div>`;
+  const rest = `
+      <div class="grid cols-3">${input("origin", "text")}${keyedSelect("process", PROCESSES, c.process, processLabel)}${keyedSelect("roast_level", ROAST_LEVELS, c.roast_level, roastLabel)}</div>
+      <div class="grid cols-3">${input("bag_g", "number")}${input("target_time_min_s", "number")}${input("target_time_max_s", "number")}</div>
+      <div class="grid cols-2">${input("target_ratio", "number")}<div class="field"><label>${t("coffees.note")}</label><input name="note" value="${esc(c.note ?? "")}"></div></div>
+      <p class="faint small">${t("coffees.targets_hint")}</p>`;
+  const button = `<button class="btn primary" type="submit">${submitLabel}</button>`;
+  if (compact) return `
+    <form class="form" id="cf">
+      <div class="coffee-new-basic">${input("name", "text")}${input("roaster", "text")}${button}</div>
+      <details class="coffee-new-more"><summary>${t("coffees.more")}</summary><div class="form">${rest}</div></details>
+    </form>`;
   return `
     <form class="form" id="cf">
       <div class="grid cols-2">${input("name", "text")}${input("roaster", "text")}</div>
-      <div class="grid cols-3">${input("origin", "text")}${keyedSelect("process", PROCESSES, c.process, processLabel)}${keyedSelect("roast_level", ROAST_LEVELS, c.roast_level, roastLabel)}</div>
-      <div class="grid cols-3">${input("bag_g", "number")}${input("target_time_min_s", "number")}${input("target_time_max_s", "number")}</div>
-      <div class="grid cols-2">${input("target_ratio", "number")}<div class="field"><label>${t("coffees.note")}</label><input name="note" value="${c.note ?? ""}"></div></div>
-      <p class="faint small">${t("coffees.targets_hint")}</p>
-      <div class="row"><button class="btn primary" type="submit">${submitLabel}</button></div>
+      ${rest}
+      <div class="row">${button}</div>
     </form>`;
 }
 
@@ -75,7 +89,7 @@ async function renderList(view) {
   const active = coffees.filter((c) => !c.archived);
   const archived = coffees.filter((c) => c.archived);
   const row = (c) => `
-    <a class="shot-row" href="#/coffees/${c.id}">
+    <a class="shot-row no-spark" href="#/coffees/${c.id}">
       <div class="main">
         <div class="title"><b>${c.name}</b><span class="muted">${c.roaster ?? ""}</span>${c.in_use ? `<span class="pill accent">${t("coffees.in_use")}</span>` : ""}${c.archived ? `<span class="pill">${t("coffees.archived")}</span>` : ""}</div>
         <div class="meta">${[c.origin, processLabel(c.process), roastLabel(c.roast_level)].filter(Boolean).join(" · ") || "&nbsp;"}</div>
@@ -91,21 +105,15 @@ async function renderList(view) {
     </a>`;
   view.innerHTML = `
     <h1>${t("coffees.title")}</h1>
-    <div class="cols">
-      <div class="col">
-        <section class="card">
-          <div class="card-head"><h2>${t("coffees.list")}</h2></div>
-          <div class="list">${active.length ? active.map(row).join("") : `<p class="empty">${t("coffees.empty")}</p>`}</div>
-          ${archived.length ? `<details style="margin-top:12px"><summary class="muted small">${t("coffees.archived")} (${archived.length})</summary><div class="list">${archived.map(row).join("")}</div></details>` : ""}
-        </section>
-      </div>
-      <div class="col">
-        <section class="card">
-          <div class="card-head"><h2>${t("coffees.new")}</h2></div>
-          ${form({}, t("coffees.save"))}
-        </section>
-      </div>
-    </div>`;
+    <section class="card">
+      <div class="card-head"><h2>${t("coffees.new")}</h2></div>
+      ${form({}, t("coffees.save"), { compact: true })}
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>${t("coffees.list")}</h2></div>
+      <div class="list">${active.length ? active.map(row).join("") : `<p class="empty">${t("coffees.empty")}</p>`}</div>
+      ${archived.length ? `<details style="margin-top:12px"><summary class="muted small">${t("coffees.archived")} (${archived.length})</summary><div class="list">${archived.map(row).join("")}</div></details>` : ""}
+    </section>`;
   const f = view.querySelector("#cf");
   f.onsubmit = async (e) => {
     e.preventDefault();
