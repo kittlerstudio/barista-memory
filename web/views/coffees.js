@@ -3,6 +3,7 @@ import { api } from "../lib/api.js";
 import { fmt, toast } from "../lib/fmt.js";
 import { shotRow } from "./history.js";
 import { scatterChart } from "../lib/charts.js";
+import { esc } from "../lib/assistant.js";
 
 /**
  * Coffees as identities: the list, and one coffee with its details, targets,
@@ -80,6 +81,7 @@ async function renderList(view) {
         <div class="meta">${[c.origin, processLabel(c.process), roastLabel(c.roast_level)].filter(Boolean).join(" · ") || "&nbsp;"}</div>
       </div>
       <div class="nums num">
+        <span><b>${esc(c.last_grind ?? "–")}</b><i>${t("now.grind")}</i></span>
         <span><b>${c.shots}</b><i>${t("coffees.shots")}</i></span>
         <span><b>${c.avg_seconds ?? "–"} s</b><i>${t("shot.time")}</i></span>
         <span><b>${fmt.ratio(c.avg_ratio)}</b><i>${t("shot.ratio")}</i></span>
@@ -141,11 +143,18 @@ async function renderDetail(view, id) {
         <p class="muted">${[c.roaster, c.origin, processLabel(c.process), roastLabel(c.roast_level)].filter(Boolean).join(" · ")}</p>
       </div>
       <div class="row">
-        ${c.in_use ? `<span class="pill accent">${t("coffees.in_use")}</span>` : `<button class="btn sm ghost" id="use">${t("coffees.use")}</button>`}
+        ${c.in_use ? `<span class="pill accent">${t("coffees.in_use")}</span>` : ""}
         <button class="btn sm ghost" id="archive">${c.archived ? t("coffees.unarchive") : t("coffees.archive")}</button>
         <a class="btn sm ghost" href="#/coffees">← ${t("coffees.title")}</a>
       </div>
     </div>
+    <section class="card">
+      <form class="row" id="grind-form" style="align-items:flex-end;gap:12px;flex-wrap:wrap">
+        <div class="field" style="margin:0"><label>${t("now.grind")}</label><input name="grind" value="${esc(c.last_grind ?? "")}" placeholder="–" style="width:7em" inputmode="decimal" autocomplete="off"></div>
+        <button class="btn primary" type="submit">${c.in_use ? t("coffees.save_grind") : t("coffees.use")}</button>
+        <span class="faint small" style="flex:1;min-width:14em">${c.in_use ? t("coffees.grind_hint_in_use") : t("coffees.grind_hint")}</span>
+      </form>
+    </section>
     <div class="grid cols-3" style="margin-bottom:14px">
       <div class="card stat"><span class="v num">${c.shots}</span><span class="l">${t("coffees.shots")}</span></div>
       <div class="card stat"><span class="v num">${c.avg_seconds ?? "–"} s</span><span class="l">${t("shot.time")}</span></div>
@@ -205,12 +214,24 @@ async function renderDetail(view, id) {
     await api.updateCoffee(c.id, { archived: !c.archived });
     renderDetail(view, id);
   };
-  const use = view.querySelector("#use");
-  if (use) use.onclick = async () => {
-    const { setup } = await api.recordSetup({ coffee_id: c.id });
-    toast(setup?.grind_setting
-      ? t("coffees.now_in_use_grind", { name: c.name, grind: setup.grind_setting })
-      : t("coffees.now_in_use", { name: c.name }));
+  // One field for both cases: on the coffee in use it adjusts the grind; on
+  // any other it switches to the coffee, at the grind typed or, left as shown,
+  // at the one it was last used with. A grind is a period's, so a coffee not
+  // in use cannot be given one without being put to use.
+  const gf = view.querySelector("#grind-form");
+  gf.onsubmit = async (e) => {
+    e.preventDefault();
+    const grind = gf.grind.value.trim();
+    const change = c.in_use ? {} : { coffee_id: c.id };
+    if (grind && grind !== (c.last_grind ?? "")) change.grind_setting = grind;
+    if (c.in_use && !("grind_setting" in change)) return;
+    let setup;
+    try { ({ setup } = await api.recordSetup(change)); } catch (err) { toast(err.message, "bad"); return; }
+    toast(c.in_use
+      ? t("coffees.grind_saved", { grind: setup.grind_setting ?? "–" })
+      : setup?.grind_setting
+        ? t("coffees.now_in_use_grind", { name: c.name, grind: setup.grind_setting })
+        : t("coffees.now_in_use", { name: c.name }));
     renderDetail(view, id);
   };
 

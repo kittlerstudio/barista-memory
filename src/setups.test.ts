@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDatabase } from "./db/db.js";
-import { createCoffee } from "./coffees.js";
+import { createCoffee, listCoffees, coffeeSummary } from "./coffees.js";
 import { recordSetup, updateSetup } from "./setups.js";
 
 function scratch() {
@@ -85,5 +85,26 @@ test("adjusting the grind without switching coffee changes nothing else", () => 
   assert.equal(nudged.dose_g, 17);
   // Pressing "use" on the coffee already in use opens no period.
   assert.equal(recordSetup(db, { coffee_id: a.id }).id, nudged.id);
+  done();
+});
+
+test("the coffee list shows where each coffee was left, the grind a switch restores", () => {
+  const { db, done } = scratch();
+  const now = Math.floor(Date.now() / 1000);
+  const a = createCoffee(db, { name: "Kenya Kii" });
+  const b = createCoffee(db, { name: "Brazil Cerrado" });
+  const fresh = createCoffee(db, { name: "Kolumbie Dulce" });
+  recordSetup(db, { coffee_id: a.id, grind_setting: "8", dose_g: 17, valid_from: now - 300 });
+  recordSetup(db, { grind_setting: "7.5", valid_from: now - 250 });
+  recordSetup(db, { coffee_id: b.id, grind_setting: "14", dose_g: 18.5, valid_from: now - 200 });
+  // A period recorded ahead of time is not where the coffee was left yet.
+  recordSetup(db, { coffee_id: a.id, grind_setting: "99", valid_from: now + 3600 });
+
+  const byId = new Map(listCoffees(db).map((c) => [c.id, c]));
+  assert.equal(byId.get(a.id)!.last_grind, "7.5");
+  assert.equal(byId.get(a.id)!.last_dose_g, 17);
+  assert.equal(byId.get(b.id)!.last_grind, "14");
+  assert.equal(byId.get(fresh.id)!.last_grind, null);
+  assert.equal(coffeeSummary(db, a.id)!.last_grind, "7.5");
   done();
 });
