@@ -207,6 +207,11 @@ textarea { width: 100%; resize: vertical; }
 .coffee-new-basic { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end; }
 .coffee-new-basic .btn { height: 42px; }
 @media (max-width: 640px) { .coffee-new-basic { grid-template-columns: 1fr; } }
+.field.has-suggest { position: relative; }
+.suggest { position: absolute; top: 100%; left: 0; right: 0; z-index: 20; margin-top: 4px; display: grid; padding: 4px;
+  background-color: var(--bg-2); border: 1px solid var(--line-2); border-radius: var(--radius-s); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.suggest button { text-align: left; padding: 8px 10px; border-radius: 6px; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.suggest button:hover, .suggest button.on { background-color: var(--line-2); }
 .coffee-new-more summary { cursor: pointer; color: var(--text-2); font-size: .9rem; }
 .coffee-new-more[open] summary { margin-bottom: 12px; }
 .field { display: grid; gap: 5px; }
