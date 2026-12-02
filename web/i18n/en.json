@@ -400,6 +400,7 @@
   "coffees.in_use": "In use",
   "coffees.use": "Switch to this coffee",
   "coffees.now_in_use": "{name} is in use from now.",
+  "coffees.now_in_use_grind": "{name} is in use from now, at grind {grind}.",
   "coffees.archived": "Archived",
   "coffees.archive": "Archive",
   "coffees.unarchive": "Restore",

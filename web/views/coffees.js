@@ -207,8 +207,10 @@ async function renderDetail(view, id) {
   };
   const use = view.querySelector("#use");
   if (use) use.onclick = async () => {
-    await api.recordSetup({ coffee_id: c.id });
-    toast(t("coffees.now_in_use", { name: c.name }));
+    const { setup } = await api.recordSetup({ coffee_id: c.id });
+    toast(setup?.grind_setting
+      ? t("coffees.now_in_use_grind", { name: c.name, grind: setup.grind_setting })
+      : t("coffees.now_in_use", { name: c.name }));
     renderDetail(view, id);
   };
 

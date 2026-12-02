@@ -400,6 +400,7 @@
   "coffees.in_use": "Mele se",
   "coffees.use": "Přejít na tuhle kávu",
   "coffees.now_in_use": "Od teď se mele {name}.",
+  "coffees.now_in_use_grind": "Od teď se mele {name}, na {grind}.",
   "coffees.archived": "Archivované",
   "coffees.archive": "Archivovat",
   "coffees.unarchive": "Obnovit",
