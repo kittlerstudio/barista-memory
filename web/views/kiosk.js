@@ -46,6 +46,14 @@ const BOILER_READY_C = 1;
 const WARM_READY_PCT = 80;
 /** A summary this soon after the run's end takes the dose off the stock ahead of the archive. */
 const DEDUCT_FRESH_MS = 15_000;
+/** The link screen asks again this often while it is the one on show. */
+const LINK_REFRESH_MS = 10_000;
+/** A probe older than this is not "now": the daemon that makes them is not running. */
+const LINK_STALE_S = 45;
+/** The latency a bar of full height stands for. */
+const LINK_FULL_MS = 300;
+const LINK_RANGES = ["1h", "24h", "7d"];
+const GRADE_TONE = { stable: "ok", unstable: "warn", silent: "bad", nodata: "" };
 
 const PLUS = `<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><path d="M7.5 24.5H40.5M24 8V41"/></svg>`;
 const MINUS = `<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><path d="M7.5 24.5H40.5"/></svg>`;
@@ -119,6 +127,32 @@ function homeScreen(data, grind) {
       <button type="button" data-grind="1" aria-label="${t("kiosk.coarser")}">${PLUS}</button>
       <span class="value num" data-grind-value>${grind ?? "–"}</span>
       <button type="button" data-grind="-1" aria-label="${t("kiosk.finer")}">${MINUS}</button>
+    </section>`;
+}
+
+/**
+ * The third screen: how steady the link to the machine has been. One bar per
+ * slice of the chosen range, as tall as that slice's worst answer was slow;
+ * a slice in which nothing answered is full height and red.
+ */
+function linkCard() {
+  const tileHtml = (key, label, unit) =>
+    `<div class="kiosk-tile"><span class="v num"><b data-link="${key}">–</b> <small>${unit}</small></span><span class="l">${label}</span></div>`;
+  return `
+    <section class="card kiosk-link-card">
+      <div class="head">
+        <h2>${t("kiosk.link.title")}</h2>
+        <span class="pill" data-link="grade"></span>
+        <div class="ranges">
+          ${LINK_RANGES.map((r) => `<button type="button" class="btn" data-link-range="${r}">${t("kiosk.link.range." + r)}</button>`).join("")}
+        </div>
+      </div>
+      <div class="tiles">
+        ${tileHtml("now", t("kiosk.link.now"), "ms")}${tileHtml("avg", t("kiosk.link.avg"), "ms")}${tileHtml("max", t("kiosk.link.worst"), "ms")}${tileHtml("loss", t("kiosk.link.loss"), "%")}
+      </div>
+      <div class="bars" data-link="bars"></div>
+      <div class="axis"><span data-link="from"></span><span>${t("kiosk.link.axis.now")}</span></div>
+      <div class="foot"><span data-link="silences"></span><span class="note">${t("kiosk.link.note")}</span></div>
     </section>`;
 }
 
@@ -197,8 +231,8 @@ export async function renderKiosk(view) {
 
   view.innerHTML = `
     <div class="kiosk-frame">
-      <div class="kiosk-track"><div class="kiosk-screen"></div><div class="kiosk-screen"></div></div>
-      <div class="kiosk-dots"><i></i><i></i></div>
+      <div class="kiosk-track"><div class="kiosk-screen"></div><div class="kiosk-screen"></div><div class="kiosk-screen"></div></div>
+      <div class="kiosk-dots"><i></i><i></i><i></i></div>
       <div class="kiosk-live"><div class="kiosk-live-track">
         <div class="kiosk-live-pane">${liveCard()}</div><div class="kiosk-live-pane">${summaryCard()}</div>
       </div></div>
@@ -227,6 +261,49 @@ export async function renderKiosk(view) {
     return { ...latest, stock: { ...stock, remaining_g: g } };
   };
 
+  // ---- the link to the machine -------------------------------------------
+  // Built once: unlike the other screens it is not redrawn with each refresh,
+  // it is painted in place when its own data arrives, and only while it is the
+  // screen on show (the machine's Wi-Fi is the weakest link in the house; the
+  // kiosk should not add to the traffic for a screen nobody looks at).
+  screens[2].innerHTML = linkCard();
+  const linkCell = (key) => screens[2].querySelector(`[data-link="${key}"]`);
+  let linkRange = "24h";
+  let linkSeq = 0;
+  const paintLinkRanges = () => screens[2].querySelectorAll("[data-link-range]")
+    .forEach((b) => b.classList.toggle("on", b.dataset.linkRange === linkRange));
+  const paintLink = (r) => {
+    const grade = linkCell("grade");
+    grade.textContent = t("kiosk.link.grade." + r.grade);
+    grade.className = "pill " + GRADE_TONE[r.grade];
+    const fresh = r.now != null && r.server_time - r.now.at <= LINK_STALE_S;
+    const num = (v) => (v == null ? "–" : String(Math.round(v)));
+    linkCell("now").textContent = fresh ? num(r.now.rtt_ms) : "–";
+    linkCell("now").closest(".kiosk-tile").classList.toggle("bad", fresh && r.now.rtt_ms == null);
+    linkCell("avg").textContent = num(r.avg_ms);
+    linkCell("max").textContent = num(r.max_ms);
+    linkCell("loss").textContent = r.loss_pct == null ? "–" : String(r.loss_pct);
+    linkCell("loss").closest(".kiosk-tile").classList.toggle("warn", (r.loss_pct ?? 0) >= 2);
+    linkCell("bars").innerHTML = r.buckets.map((b) => {
+      const h = b.state === "silent" ? 100 : b.state === "none" ? 3 : Math.max(10, Math.min(100, Math.round(((b.max_ms ?? 0) / LINK_FULL_MS) * 100)));
+      return `<i class="${b.state}" style="height:${h}%"></i>`;
+    }).join("");
+    linkCell("from").textContent = t("kiosk.link.axis." + r.range);
+    const last = r.silences[0];
+    linkCell("silences").textContent = r.silences.length
+      ? t("kiosk.link.silences", { n: r.silences.length, total: fmt.duration(r.silent_minutes * 60) }) + " · " +
+        t("kiosk.link.last_silence", { at: fmt.dateTime(last.from), len: fmt.duration(last.minutes * 60) })
+      : t("kiosk.link.no_silence");
+  };
+  const loadLink = async () => {
+    const seq = ++linkSeq;
+    try {
+      const r = await api.link(linkRange);
+      if (seq === linkSeq) paintLink(r);
+    } catch { /* the next poll tries again */ }
+  };
+  paintLinkRanges();
+
   const draw = () => {
     screens[0].innerHTML = homeScreen(shown(), pendingGrind ?? latest.setup?.grind_setting);
     screens[1].innerHTML = maintenanceCard(latest);
@@ -254,6 +331,7 @@ export async function renderKiosk(view) {
   const place = (offsetPx = 0) => {
     track.style.transform = `translateX(calc(${-index * 100}% + ${offsetPx}px))`;
     dots.forEach((d, i) => d.classList.toggle("active", i === index));
+    if (index === 2) loadLink();
   };
   draw(); place();
 
@@ -601,6 +679,12 @@ export async function renderKiosk(view) {
     const act = e.target.closest("[data-calib-act]");
     if (act) return onCalibAction(act.dataset.calibAct);
     if (calib) return;
+    const range = e.target.closest("[data-link-range]");
+    if (range) {
+      linkRange = range.dataset.linkRange;
+      paintLinkRanges();
+      return loadLink();
+    }
     if (e.target.closest("[data-calib-open]")) return openCalib();
     const grind = e.target.closest("[data-grind]");
     if (grind) stepGrind(Number(grind.dataset.grind));
@@ -617,6 +701,7 @@ export async function renderKiosk(view) {
   frame.addEventListener("click", onClickCapture, true);
   view.addEventListener("click", onClick);
   const timer = setInterval(refresh, REFRESH_MS);
+  const linkTimer = setInterval(() => { if (index === 2) loadLink(); }, LINK_REFRESH_MS);
 
   // Subscribed last. The run watchLive hands over synchronously is the page's
   // cached one, possibly from before the stream last closed; the server's own
@@ -649,6 +734,7 @@ export async function renderKiosk(view) {
     liveView?.destroy();
     summaryView?.destroy();
     clearInterval(timer);
+    clearInterval(linkTimer);
     clearTimeout(archiveTimer);
     // A pressed grind is saved on the way out, not dropped.
     if (saveTimer) { clearTimeout(saveTimer); saveGrind(); }

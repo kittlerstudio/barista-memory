@@ -24,6 +24,8 @@ export const config = {
   databasePath: process.env.GAGGIMATE_DB ?? "./barista-memory.db",
   /** Seconds between ingest passes in daemon mode. */
   pollIntervalS: Number(process.env.GAGGIMATE_POLL_INTERVAL ?? 30),
+  /** Seconds between link probes (a TCP connect to the machine); 0 = no link record. */
+  linkProbeIntervalS: Number(process.env.GAGGIMATE_LINK_PROBE_S ?? 10),
   /** Milliseconds before a device request is abandoned. */
   requestTimeoutMs: Number(process.env.GAGGIMATE_TIMEOUT_MS ?? 10_000),
   /** Push derived context back into the device's own shot notes. */

@@ -19,6 +19,7 @@ import { changeMode } from "./machineControl.js";
 import { printShot, printTest, printerStatus, findPrinters } from "./printer/index.js";
 import { closeBus } from "./printer/bluez.js";
 import { currentConditions } from "./machineState.js";
+import { linkReport, isLinkRange } from "./linkStability.js";
 
 function parseArgs(argv: string[]): Record<string, string> {
   const out: Record<string, string> = {};
@@ -56,6 +57,7 @@ function usage(): never {
       "  cli event --title T [--kind equipment|technique|maintenance|beans|other] [--note N] [--at UNIX]",
       "      Record a turning point (new WDT, puck screen, basket...). Later shots belong to its era.",
       "  cli events        List turning points",
+      "  cli link [--range 1h|24h|7d]   How steady the link to the machine has been (default 24h)",
       "  cli maintenance   Where each cleaning routine stands",
       "  cli maintenance-done <backflush|cafiza|descale|water_filter|gasket> [--note N] [--at UNIX]",
       "  cli stats         Print archive counts",
@@ -327,6 +329,17 @@ try {
 
     case "events": {
       for (const ev of listEvents(db)) console.log(`  #${ev.id}  ${new Date(ev.at * 1000).toISOString().slice(0, 16)}  ${ev.kind.padEnd(11)} ${ev.title}${ev.note ? "  (" + ev.note + ")" : ""}`);
+      break;
+    }
+
+    case "link": {
+      const range = isLinkRange(args.range ?? null) ? (args.range as "1h" | "24h" | "7d") : "24h";
+      const r = linkReport(db, range);
+      const at = (t: number) => new Date(t * 1000).toISOString().slice(0, 16).replace("T", " ");
+      console.log(`link to the machine, last ${range}: ${r.grade}`);
+      console.log(`  probes ${r.probes}, loss ${r.loss_pct ?? "–"} %, avg ${r.avg_ms ?? "–"} ms, worst ${r.max_ms ?? "–"} ms, slow ${r.slow_pct ?? "–"} %`);
+      console.log(`  no answer: ${r.silent_minutes} min in ${r.silences.length} stretch(es)`);
+      for (const s of r.silences) console.log(`    ${at(s.from)} UTC  ${s.minutes} min`);
       break;
     }
 

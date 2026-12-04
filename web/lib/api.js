@@ -17,6 +17,7 @@ let assistantStatus = null;
 export const api = {
   now: () => call("GET", "api/now"),
   kiosk: () => call("GET", "api/kiosk"),
+  link: (range) => call("GET", "api/link?range=" + range),
   calibrateStock: (grams) => call("POST", "api/stock/calibrate", { measured_g: grams }),
   shots: (q = {}) => call("GET", "api/shots?" + new URLSearchParams(q)),
   shot: (id) => call("GET", `api/shots/${id}`),
