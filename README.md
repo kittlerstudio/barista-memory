@@ -437,6 +437,7 @@ transition must not reset the description or the selected flag.
 | `GAGGIMATE_DB` | `./barista-memory.db` | SQLite file. Put it on storage that outlives the machine. |
 | `GAGGIMATE_POLL_INTERVAL` | `30` | Seconds between passes in daemon mode. |
 | `GAGGIMATE_TIMEOUT_MS` | `10000` | Per-request timeout against the machine. |
+| `GAGGIMATE_LINK_PROBE_S` | `10` | Seconds between link probes (a TCP connect to the machine) feeding the kiosk's link screen; `0` turns the record off. |
 | `GAGGIMATE_SYNC_NOTES` | `1` | `0` leaves the machine's notes untouched. |
 | `GAGGIMATE_WEB_PORT` / `GAGGIMATE_WEB_HOST` | `8080` / `0.0.0.0` | Where the web UI and `/mcp` listen. |
 | `GAGGIMATE_MCP_TOKEN` | unset | Bearer token for MCP over HTTP at `/mcp`; unset keeps the endpoint off. |

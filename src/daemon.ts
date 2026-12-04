@@ -6,6 +6,7 @@ import { fetchStatus } from "./device/client.js";
 import { recordState } from "./machineState.js";
 import { subscribeStatus } from "./device/statusStream.js";
 import { createFlushWatcher } from "./flushWatch.js";
+import { startLinkMonitor } from "./linkStability.js";
 import { startMqtt, type MqttBridge } from "./mqtt.js";
 import { printShot, printerSettings } from "./printer/index.js";
 import { suggestCaption } from "./assistant/caption.js";
@@ -51,6 +52,10 @@ async function main(): Promise<void> {
   // container the web server's api/live rides on the same socket.
   const flushWatcher = createFlushWatcher(db);
   const stopStream = subscribeStatus({ onStatus: (ev) => flushWatcher.onStatus(ev), onGap: () => flushWatcher.onGap() });
+
+  // The link to the machine is watched on its own timer, so a long ingest pass
+  // (or one stuck on a timeout) leaves no hole in the record.
+  const stopLinkMonitor = startLinkMonitor(db);
 
   let mqttBridge: MqttBridge | null = null;
   if (config.mqttUrl) {
@@ -112,6 +117,7 @@ async function main(): Promise<void> {
   }
 
   stopStream();
+  stopLinkMonitor();
   await mqttBridge?.close();
   db.close();
 }

@@ -384,6 +384,25 @@ html.kiosk .view { max-width: none; padding: 0; height: 100%; display: block; }
 .kiosk-grind button:active { background: var(--line-2); }
 .kiosk-grind svg path { fill: none; stroke: #fff; stroke-opacity: .8; stroke-width: 3; stroke-linecap: round; }
 .kiosk-grind .value { font-size: 48px; font-weight: 600; letter-spacing: -.3px; line-height: 43.2px; }
+.kiosk .kiosk-link-card { display: flex; flex-direction: column; gap: 14px; }
+.kiosk-link-card .head { display: flex; align-items: center; gap: 14px; }
+.kiosk-link-card .head .pill { font-size: 16px; }
+.kiosk-link-card .ranges { margin-left: auto; display: flex; gap: 8px; }
+.kiosk-link-card .ranges .btn { height: 44px; min-width: 72px; padding: 0 14px; border-radius: 10px; font-size: 18px; }
+.kiosk-link-card .ranges .btn.on { background-color: var(--accent); color: #1a120a; border-color: var(--accent); }
+.kiosk-link-card .tiles { display: flex; justify-content: space-between; }
+.kiosk-link-card .kiosk-tile { flex: 0 0 168px; }
+.kiosk-link-card .kiosk-tile.bad .v { color: var(--bad); }
+.kiosk-link-card .kiosk-tile.warn .v { color: var(--warn); }
+.kiosk-link-card .bars { flex: 1; min-height: 0; display: flex; align-items: flex-end; gap: 1px; border-bottom: 1px solid var(--line-2); }
+.kiosk-link-card .bars i { flex: 1 1 0; min-width: 1px; border-radius: 1px 1px 0 0; background: var(--ok); }
+.kiosk-link-card .bars i.slow { background: var(--warn); opacity: .8; }
+.kiosk-link-card .bars i.lossy { background: var(--warn); }
+.kiosk-link-card .bars i.silent { background: var(--bad); opacity: .45; }
+.kiosk-link-card .bars i.none { background: var(--line-2); }
+.kiosk-link-card .axis { display: flex; justify-content: space-between; font-size: 14px; color: var(--text-3); margin-top: -8px; }
+.kiosk-link-card .foot { display: flex; flex-direction: column; gap: 2px; font-size: 16px; color: var(--text-2); min-height: 40px; }
+.kiosk-link-card .foot .note { font-size: 13px; color: var(--text-3); }
 .kiosk .maint-card { display: flex; flex-direction: column; gap: 18px; }
 .kiosk-maint .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .kiosk-maint .head b { font-size: 22px; font-weight: 600; letter-spacing: -.44px; }

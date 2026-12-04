@@ -17,6 +17,7 @@ import { liveTelemetry } from "../liveTelemetry.js";
 import { groupSettings } from "../device/machineSettings.js";
 import { currentConditions, powerSessions, allStateSamples, coldBaseline, machineWarmth, type StateRow } from "../machineState.js";
 import { kioskActivity } from "../kioskActivity.js";
+import { linkReport, isLinkRange } from "../linkStability.js";
 import { massTemperatureSeries, settledness } from "../thermalModel.js";
 import { changeMode, SWITCHABLE_MODES } from "../machineControl.js";
 import { handleMcpRequest, mcpEnabled } from "../mcp/http.js";
@@ -199,6 +200,14 @@ route("GET", "/api/kiosk", async (_req, res) => {
 // machine's state alone, without the setup and maintenance api/kiosk adds.
 route("GET", "/api/kiosk/machine", async (_req, res) => {
   json(res, 200, { machine: kioskActivity(db), server_time: Math.floor(Date.now() / 1000) });
+});
+
+// How steady the link to the machine is (kiosk screen "Spojení"). Archive
+// only, like api/kiosk: it never asks the machine, which may be the very thing
+// that is not answering.
+route("GET", "/api/link", async (_req, res, _p, url) => {
+  const range = url.searchParams.get("range");
+  json(res, 200, { ...linkReport(db, isLinkRange(range) ? range : "24h"), server_time: Math.floor(Date.now() / 1000) });
 });
 
 // What is left of the current bag, weighed (the kiosk reads it off the

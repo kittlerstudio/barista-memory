@@ -298,6 +298,21 @@ CREATE TABLE IF NOT EXISTS machine_state (
 
 CREATE INDEX IF NOT EXISTS machine_state_reachable ON machine_state (reachable, sampled_at);
 
+-- How steady the link to the machine is, folded into one row per minute by
+-- linkStability.ts: the probes themselves would be 17 000 rows a day. A row
+-- with failures = probes is a minute in which nothing answered; a minute with
+-- no row is a minute nobody was probing.
+CREATE TABLE IF NOT EXISTS link_samples (
+  minute      INTEGER PRIMARY KEY,   -- unix seconds, floored to the minute
+  probes      INTEGER NOT NULL,
+  failures    INTEGER NOT NULL,      -- probes nothing answered
+  slow        INTEGER NOT NULL,      -- answers slower than SLOW_MS
+  rtt_sum_ms  REAL NOT NULL,         -- of the answered probes
+  rtt_max_ms  REAL,                  -- NULL when none answered
+  last_at     INTEGER NOT NULL,      -- the minute's newest probe, unix seconds
+  last_rtt_ms REAL                   -- ... and its time, NULL when it got no answer
+);
+
 -- Every version of every profile a shot was pulled with, stored once.
 --
 -- The machine keeps only the current profile, and the .slog names its phases
