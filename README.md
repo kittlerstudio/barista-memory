@@ -157,7 +157,11 @@ curve with phases, the rating, a greeting and a QR code to the shot. The
 receipt is rendered by the archive (`GET /api/shots/:id/receipt.png`, SVG
 rasterised in WebAssembly, no native modules) and sent over BlueZ via D-Bus,
 so it works from the container and the add-on alike — mount `/run/dbus`
-(see `docker-compose.yml`) on a host with Bluetooth. Scan for the printer on
+(see `docker-compose.yml`) on a host with Bluetooth. With BlueZ 5.80 or newer
+(Debian trixie, Raspberry Pi OS based on it) set `Experimental = true` under
+`[General]` in `/etc/bluetooth/main.conf` and restart `bluetooth`: the printer
+connects only over LE, and BlueZ lets the archive ask for LE only in
+experimental mode. Scan for the printer on
 the Machine page, test, switch on "print every shot". `cli print [id]`,
 `cli printer-test`, the `print_receipt` MCP tool and a Home Assistant button
 entity do the same.
