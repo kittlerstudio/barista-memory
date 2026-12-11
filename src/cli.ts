@@ -185,8 +185,8 @@ try {
     }
 
     case "printer-scan": {
-      const found = await findPrinters();
-      if (!found.bluetooth) { console.error("no Bluetooth adapter"); process.exitCode = 1; break; }
+      const found = await findPrinters(db);
+      if (!found.bluetooth) { console.error(found.message ?? "no Bluetooth adapter"); process.exitCode = 1; break; }
       for (const d of found.devices) console.log(`  ${d.address}  ${String(d.rssi ?? "").padStart(4)}  ${d.name ?? ""}${d.printer_like ? "  <- printer?" : ""}`);
       break;
     }
