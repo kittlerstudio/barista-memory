@@ -157,8 +157,8 @@ function describe(dev: Record<string, Variant> | null): string {
 
 /**
  * What BlueZ build we are talking to, for the log. The per-bearer interfaces
- * exist only when bluetoothd runs with -E (Home Assistant OS does, the Pi
- * does not); Adapter1.ExperimentalFeatures is a different thing, the
+ * exist only when bluetoothd runs with -E or `Experimental = true` (Home
+ * Assistant OS does); Adapter1.ExperimentalFeatures is a different thing, the
  * kernel-side experimental features, and was read as "-E is off" once.
  */
 async function describeStack(adapter: string, device: ProxyObject): Promise<string> {
@@ -242,9 +242,12 @@ export async function connect(address: string, attempts = CONNECT_ATTEMPTS): Pro
  * Discoverable without "BR/EDR Not Supported" — so it claims classic
  * Bluetooth it does not have, and BlueZ 5.80+ answers a bare
  * Device1.Connect() on such a "dual-mode" device by trying BR/EDR first,
- * which never completes (Home Assistant OS, BlueZ 5.8x; BlueZ 5.66 on the Pi
- * has no such logic and connects at once). PreferredBearer=le on the device
- * object pins the choice before the call.
+ * which never completes (Home Assistant OS, BlueZ 5.8x; BlueZ 5.66 has no
+ * such logic and connects at once). PreferredBearer=le on the device object
+ * pins the choice before the call. That property is experimental: it exists
+ * only when bluetoothd runs with -E or `Experimental = true` in
+ * /etc/bluetooth/main.conf. A Pi upgraded to Debian trixie (BlueZ 5.82)
+ * without it timed out on every print (2026-12-11).
  */
 async function connectOverLe(obj: ProxyObject, device: ClientInterface, props: ClientInterface, note: (what: string) => void): Promise<void> {
   // Not the per-bearer interface. On Home Assistant OS (bluetoothd -E,
@@ -260,8 +263,9 @@ async function connectOverLe(obj: ProxyObject, device: ClientInterface, props: C
   try {
     await props.Set("org.bluez.Device1", "PreferredBearer", new Variant("s", "le"));
   } catch {
-    // BlueZ 5.66 on the Pi has no such property and connects over LE anyway.
-    preferred = "no PreferredBearer";
+    // BlueZ before 5.80 has no such property and connects over LE anyway;
+    // 5.80+ without experimental mode lacks it too, and then hangs.
+    preferred = "no PreferredBearer — on BlueZ 5.80+ set Experimental = true in /etc/bluetooth/main.conf";
   }
   note(`Device1.Connect() (${preferred})`);
   await device.Connect();
