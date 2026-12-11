@@ -78,14 +78,33 @@ function deviceFrom(path: string, props: Record<string, Variant>): FoundDevice {
   };
 }
 
+/**
+ * Power the adapter on if it is off. A radio blocked by rfkill cannot be
+ * powered from D-Bus (Error.Failed, PowerState "off-blocked"): the kiosk Pi
+ * came with its Bluetooth soft-blocked, and the bare "Resource Not Ready"
+ * of the next StartDiscovery() said nothing about why (2026-12-11).
+ */
+async function ensurePowered(path: string): Promise<void> {
+  const obj = await systemBus().getProxyObject(BLUEZ, path);
+  const props = obj.getInterface("org.freedesktop.DBus.Properties");
+  const powered = (await props.Get("org.bluez.Adapter1", "Powered")) as Variant;
+  if (powered.value) return;
+  let state = "";
+  try { state = String(((await props.Get("org.bluez.Adapter1", "PowerState")) as Variant).value); } catch { /* BlueZ before 5.67 */ }
+  if (state === "off-blocked") throw new Error("Bluetooth is blocked by rfkill on this host: run `sudo rfkill unblock bluetooth` there");
+  try {
+    await props.Set("org.bluez.Adapter1", "Powered", new Variant("b", true));
+  } catch (error) {
+    throw new Error(`Bluetooth adapter is off and could not be switched on (${error instanceof Error ? error.message : error}); is it blocked by rfkill?`);
+  }
+}
+
 /** Scan for `seconds`, then list every device BlueZ knows about, strongest first. */
 export async function scan(seconds = 8): Promise<FoundDevice[]> {
   const path = await adapterPath();
   const obj = await systemBus().getProxyObject(BLUEZ, path);
   const adapter = obj.getInterface("org.bluez.Adapter1");
-  const props = obj.getInterface("org.freedesktop.DBus.Properties");
-  const powered = (await props.Get("org.bluez.Adapter1", "Powered")) as Variant;
-  if (!powered.value) await props.Set("org.bluez.Adapter1", "Powered", new Variant("b", true));
+  await ensurePowered(path);
   try { await adapter.SetDiscoveryFilter({ Transport: new Variant("s", "le") }); } catch { /* older BlueZ */ }
   try { await adapter.StartDiscovery(); } catch (error) { if (!String(error).includes("InProgress")) throw error; }
   await new Promise((r) => setTimeout(r, seconds * 1000));
@@ -184,6 +203,9 @@ async function describeStack(adapter: string, device: ProxyObject): Promise<stri
 
 export async function connect(address: string, attempts = CONNECT_ATTEMPTS): Promise<Connection> {
   const adapter = await adapterPath();
+  // Outside the retry loop: a blocked radio stays blocked, and three
+  // attempts of it only delay the answer.
+  await ensurePowered(adapter);
   const path = devicePath(adapter, address);
   let lastError: unknown = null;
   for (let attempt = 1; attempt <= attempts; attempt++) {

@@ -39,6 +39,16 @@ if ! grep -Eq '^[[:space:]]*Experimental[[:space:]]*=[[:space:]]*true' "$CONF"; 
   echo "BlueZ: Experimental = true (backup $CONF.bak-$(date +%F))"
 fi
 
+# A soft-blocked radio cannot be powered on from D-Bus at all (PowerState
+# "off-blocked"); barista-kiosk came that way. systemd-rfkill keeps the
+# state across reboots. rfkill(8) is not installed on a minimal image, sysfs is.
+for r in /sys/class/rfkill/rfkill*; do
+  [ -e "$r/type" ] && [ "$(cat "$r/type")" = bluetooth ] && [ "$(cat "$r/soft")" = 1 ] || continue
+  echo 0 > "$r/soft"
+  echo "Bluetooth: unblocked $(basename "$r") (rfkill soft block)"
+  sleep 2
+done
+
 [ -f /etc/default/barista-print-agent ] || cat > /etc/default/barista-print-agent <<'EOF'
 # Read by barista-print-agent.service. Restart it after a change.
 # PRINT_AGENT_PORT=8093
