@@ -319,6 +319,7 @@ export async function renderKiosk(view) {
       </div></div>
       <div class="kiosk-calib">${calibrationCard()}</div>
       <div class="kiosk-pick">${pickCard()}</div>
+      <button type="button" class="btn" data-debug-summary style="position:absolute;left:8px;bottom:8px;z-index:1;height:44px;padding:0 14px;font-size:16px">DEBUG: souhrn</button>
       <div class="kiosk-pick kiosk-order">${orderCard()}</div>
     </div>`;
   const frame = view.querySelector(".kiosk-frame");
@@ -913,6 +914,24 @@ export async function renderKiosk(view) {
   const onClickCapture = (e) => {
     if (swallowClick) { swallowClick = false; e.preventDefault(); e.stopPropagation(); }
   };
+  // DEBUG, dev slot only, to be dropped before the PR: the summary of the
+  // newest archived shot, as if it had just been pulled. Ended 20 s ago, so
+  // it takes nothing off the stock; the archive poll still finds the shot.
+  const debugSummary = async () => {
+    const { shots } = await api.shots({ limit: 1 });
+    const shot = shots?.[0];
+    if (!shot) return toast("No archived shot", "bad");
+    const start = shot.started_at * 1000, end = Date.now() - 20_000;
+    const sample = (t, active) => ({
+      t, weight: active ? 0 : shot.stable_weight_g ?? shot.final_weight_g ?? null,
+      process: { active, phase: active ? "Debug" : "Finished", elapsedMs: t - start },
+      pressure: { current: 9 }, flow: { puck: 2, pump: 2 }, temperature: { current: 93 },
+    });
+    dismissedKey = null;
+    runKey = start;
+    showSummary([sample(start + 1000, true), sample(end, false)]);
+  };
+
   const onClick = (e) => {
     const orderBtn = e.target.closest("[data-order-act]");
     if (orderBtn) return onOrderAction(orderBtn.dataset.orderAct);
@@ -921,6 +940,7 @@ export async function renderKiosk(view) {
     const add = e.target.closest("[data-order-add]");
     if (add) return stepOrder(Number(add.dataset.orderAdd), 1);
     if (order) return;
+    if (e.target.closest("[data-debug-summary]")) return debugSummary();
     if (e.target.closest("[data-sum-print]")) return startPrint();
     const act = e.target.closest("[data-calib-act]");
     if (act) return onCalibAction(act.dataset.calibAct);
