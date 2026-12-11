@@ -430,6 +430,9 @@ html.kiosk .view { max-width: none; padding: 0; height: 100%; display: block; }
 .kiosk-live-stats .stat.big .v { font-size: 44px; font-weight: 600; letter-spacing: -.9px; line-height: 1.05; }
 .kiosk-summary-stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 12px; }
 .kiosk-summary-stats .stat .v { font-size: 26px; }
+.kiosk-summary-card .card-head .row { gap: 12px; align-items: center; }
+.kiosk-summary-card [data-sum-print] { height: 52px; min-width: 150px; padding: 0 20px; border-radius: 10px; font-size: 20px; }
+.kiosk-summary-card [data-sum-print][hidden] { display: none; }
 .kiosk-chart { flex: 1; min-height: 0; overflow: hidden; }
 /* Weighing what is left of the bag: over everything, the scale's reading large.
    The frame clips rather than hides its overflow: a focused button could

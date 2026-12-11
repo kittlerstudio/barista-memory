@@ -191,6 +191,8 @@ route("GET", "/api/kiosk", async (_req, res) => {
     maintenance: maintenanceStatus(db).filter((m) => m.enabled),
     machine: kioskActivity(db),
     warmth: machineWarmth(db),
+    // Whether the summary offers a print: a receipt printer has an address.
+    printer: Boolean(printerSettings(db).mac),
     server_time: Math.floor(Date.now() / 1000),
   });
 });
