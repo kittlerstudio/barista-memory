@@ -91,7 +91,10 @@ The Settings page says whether the agent answers and which version it runs.
 
 - **Memory.** The service runs with `--max-old-space-size=24` and
   `MemoryMax=96M`, so it can never push the kiosk browser (WPE, ~110 MB)
-  into swap. Measured on barista-kiosk: see the PR that added the agent.
+  into swap. Measured on barista-kiosk (Node 20.19, 2026-12-11): 61 MB RSS
+  idle, of which 14 MB anonymous — the rest is libnode's shared, file-backed
+  pages the kernel can drop; 76 MB RSS / 31 MB anonymous after printing a
+  681-line receipt (27 s). `--jitless` or `--lite-mode` save only ~6 MB.
 - **One radio.** Wi-Fi and Bluetooth share the CYW43436. The agent holds the
   Bluetooth side only during a job: an up to 8 s LE scan for the printer,
   the connection, ~15 ms per line, then it disconnects. Wi-Fi may stutter
