@@ -104,6 +104,8 @@
   "kiosk.summary.max_pressure": "max pressure",
   "kiosk.summary.mean_pressure": "mean pressure",
   "kiosk.summary.mean_temp": "mean temp",
+  "kiosk.summary.print": "Print",
+  "kiosk.summary.print_wait": "Waiting for archive",
   "kiosk.pick.title": "Choose a coffee",
   "kiosk.pick.change": "change",
   "kiosk.pick.prev": "Previous",

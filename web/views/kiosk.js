@@ -233,7 +233,9 @@ function summaryCard() {
   const stat = (key, label) => `<div class="stat"><span class="v num" data-sum="${key}">–</span><span class="l">${label}</span></div>`;
   return `
     <section class="card kiosk-summary-card">
-      <div class="card-head"><h2>${t("kiosk.summary.title")}</h2><span class="pill" data-sum="preliminary">${t("kiosk.summary.preliminary")}</span></div>
+      <div class="card-head"><h2>${t("kiosk.summary.title")}</h2>
+        <span class="row"><span class="pill" data-sum="preliminary">${t("kiosk.summary.preliminary")}</span><button type="button" class="btn" data-sum-print hidden></button></span>
+      </div>
       <div class="kiosk-summary-stats">
         ${stat("time", t("shot.time"))}${stat("weight", t("shot.weight"))}${stat("ratio", t("shot.ratio"))}
         ${stat("max_pressure", t("kiosk.summary.max_pressure"))}${stat("mean_pressure", t("kiosk.summary.mean_pressure"))}${stat("mean_temp", t("kiosk.summary.mean_temp"))}
@@ -483,6 +485,27 @@ export async function renderKiosk(view) {
     sumCell("mean_pressure").textContent = fmt.bar(summary.meanPressure);
     sumCell("mean_temp").textContent = fmt.temp(summary.meanTemp);
     sumCell("preliminary").hidden = summary.archived;
+    // A receipt is drawn from the archived shot, so the button waits for it.
+    const button = summaryPane.querySelector("[data-sum-print]");
+    button.hidden = !latest.printer;
+    button.disabled = summary.shotId == null || printing;
+    button.textContent = printing ? t("shot.printing") : summary.shotId == null ? t("kiosk.summary.print_wait") : t("kiosk.summary.print");
+  };
+
+  let printing = false;
+  const printSummary = async () => {
+    const id = summary?.shotId;
+    if (id == null || printing) return;
+    printing = true;
+    paintSummary();
+    try {
+      const r = await api.printShot(id);
+      toast(r.completed ? t("printer.printed") : t("printer.printed_unconfirmed"));
+    } catch (err) {
+      toast(t("printer.failed") + " " + err.message, "bad");
+    }
+    printing = false;
+    if (summary) paintSummary();
   };
 
   // The live figures are the scale's raw reading; once ingest has the shot,
@@ -505,6 +528,7 @@ export async function renderKiosk(view) {
             summary = {
               ...summary,
               archived: true,
+              shotId: shot.id,
               seconds: shot.duration_ms != null ? shot.duration_ms / 1000 : summary.seconds,
               weight: shot.stable_weight_g ?? shot.final_weight_g ?? summary.weight,
               ratio: shot.ratio ?? summary.ratio,
@@ -735,7 +759,11 @@ export async function renderKiosk(view) {
     const p = point(e);
     // Over the live layer a touch moves nothing: it is locked while the
     // coffee runs, and on the summary any touch is the way back.
-    start = { x: p.clientX, y: p.clientY, dragging: false, layer: mode !== "normal" || calib != null || pick != null, mode };
+    start = {
+      x: p.clientX, y: p.clientY, dragging: false, layer: mode !== "normal" || calib != null || pick != null, mode,
+      // The print button is the one place on the summary a touch does not send it away.
+      onPrint: Boolean(e.target.closest?.("[data-sum-print]")),
+    };
   };
   const onMove = (e) => {
     if (!start || start.layer || isEcho(e)) return;
@@ -757,7 +785,7 @@ export async function renderKiosk(view) {
     if (start.layer) {
       // Only a touch that began on the summary: a finger resting on the live
       // screen as the summary slides in must not send it away.
-      if (mode === "summary" && start.mode === "summary") {
+      if (mode === "summary" && start.mode === "summary" && !start.onPrint) {
         dismiss();
         // The click that follows would land on whatever the layer uncovered.
         swallowClick = true;
@@ -783,6 +811,7 @@ export async function renderKiosk(view) {
     if (swallowClick) { swallowClick = false; e.preventDefault(); e.stopPropagation(); }
   };
   const onClick = (e) => {
+    if (e.target.closest("[data-sum-print]")) return printSummary();
     const act = e.target.closest("[data-calib-act]");
     if (act) return onCalibAction(act.dataset.calibAct);
     if (calib) return;

@@ -104,6 +104,8 @@
   "kiosk.summary.max_pressure": "max. tlak",
   "kiosk.summary.mean_pressure": "prům. tlak",
   "kiosk.summary.mean_temp": "prům. teplota",
+  "kiosk.summary.print": "Vytisknout",
+  "kiosk.summary.print_wait": "Čeká na archiv",
   "kiosk.pick.title": "Vybrat kávu",
   "kiosk.pick.change": "změnit",
   "kiosk.pick.prev": "Předchozí",
