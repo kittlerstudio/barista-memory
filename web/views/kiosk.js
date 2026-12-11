@@ -5,6 +5,7 @@ import { usage, tone } from "../lib/maintenance.js";
 import { watchLive } from "../lib/live.js";
 import { liveChart } from "../lib/charts.js";
 import { runStart, runSummary } from "../lib/runSummary.js";
+import { esc } from "../lib/assistant.js";
 
 /**
  * The kiosk: a fixed 800×480 touch display next to the machine. Screens sit
@@ -54,6 +55,8 @@ const LINK_STALE_S = 45;
 const LINK_FULL_MS = 300;
 const LINK_RANGES = ["1h", "24h", "7d"];
 const GRADE_TONE = { stable: "ok", unstable: "warn", silent: "bad", nodata: "" };
+/** Coffees on one page of the picker: two columns of three, what fits without scrolling. */
+const PICK_PAGE = 6;
 
 const PLUS = `<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><path d="M7.5 24.5H40.5M24 8V41"/></svg>`;
 const MINUS = `<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><path d="M7.5 24.5H40.5"/></svg>`;
@@ -89,6 +92,39 @@ function calibrationCard() {
     </section>`;
 }
 
+function pickCard() {
+  return `
+    <section class="card kiosk-pick-card">
+      <div class="card-head">
+        <h2>${t("kiosk.pick.title")}</h2>
+        <div class="pager">
+          <button type="button" class="btn" data-pick-act="prev" aria-label="${t("kiosk.pick.prev")}">‹</button>
+          <span class="num" data-pick="page"></span>
+          <button type="button" class="btn" data-pick-act="next" aria-label="${t("kiosk.pick.next")}">›</button>
+        </div>
+        <button type="button" class="btn" data-pick-act="cancel">${t("kiosk.calib.cancel")}</button>
+      </div>
+      <div class="kiosk-pick-list" data-pick="list"></div>
+    </section>`;
+}
+
+/** One coffee in the picker: where it was left, the grind and dose a switch to it restores. */
+function pickTile(c) {
+  const left = [
+    c.last_grind != null ? `${t("now.grind")} ${esc(c.last_grind)}` : null,
+    c.last_dose_g != null ? `${c.last_dose_g} g` : null,
+  ].filter(Boolean).join(" · ");
+  const when = c.in_use ? `<span class="pill accent">${t("coffees.in_use")}</span>`
+    : c.last_used_at != null ? t("kiosk.pick.last", { when: fmt.date(c.last_used_at) })
+    : t("kiosk.pick.never");
+  return `
+    <button type="button" class="kiosk-pick-tile ${c.in_use ? "on" : ""}" data-pick-id="${c.id}">
+      <b>${esc(c.name)}</b>
+      <span class="roaster">${esc(c.roaster ?? "")}</span>
+      <span class="meta"><span class="num">${left}</span><span>${when}</span></span>
+    </button>`;
+}
+
 function tile(key, label, unit) {
   return `<div class="kiosk-tile"><span class="v num"><b data-tile="${key}">–</b> <small>${unit}</small></span><span class="l">${label}</span></div>`;
 }
@@ -100,9 +136,9 @@ function tile(key, label, unit) {
 function homeScreen(data, grind) {
   const s = data.setup;
   const coffee = s ? `
-      <div class="kiosk-coffee">
+      <div class="kiosk-coffee" data-pick-open>
         <div class="what">
-          <h2>${t("now.brewing")}</h2>
+          <h2>${t("now.brewing")} <span class="swap">${t("kiosk.pick.change")}</span></h2>
           <div class="bean">${s.bean ?? "?"}</div>
           <div class="roaster">${s.roaster ?? ""}</div>
           <div class="since">${t("setup.since")} ${fmt.dateTime(s.valid_from)}</div>
@@ -112,7 +148,7 @@ function homeScreen(data, grind) {
           <div class="num">${s.dose_g != null ? s.dose_g + "g" : "–"}</div>
         </div>
       </div>
-      ${data.stock ? stockRow(data.stock, s.dose_g) : ""}` : `<div><h2>${t("now.brewing")}</h2><p class="muted">${t("now.no_setup")}</p></div>`;
+      ${data.stock ? stockRow(data.stock, s.dose_g) : ""}` : `<div data-pick-open><h2>${t("now.brewing")} <span class="swap">${t("kiosk.pick.change")}</span></h2><p class="muted">${t("now.no_setup")}</p></div>`;
   return `
     <div class="kiosk-left">
       <section class="card kiosk-home">${coffee}</section>
@@ -237,6 +273,7 @@ export async function renderKiosk(view) {
         <div class="kiosk-live-pane">${liveCard()}</div><div class="kiosk-live-pane">${summaryCard()}</div>
       </div></div>
       <div class="kiosk-calib">${calibrationCard()}</div>
+      <div class="kiosk-pick">${pickCard()}</div>
     </div>`;
   const frame = view.querySelector(".kiosk-frame");
   const track = view.querySelector(".kiosk-track");
@@ -408,6 +445,7 @@ export async function renderKiosk(view) {
     clearTimers();
     // A coffee pulled mid-weighing ends the weighing: the scale is the cup's now.
     closeCalib();
+    closePick();
     // A grind pressed just before the pull is saved now, not left under the layer.
     if (saveTimer) { clearTimeout(saveTimer); saveGrind(); }
     if (start?.dragging) { track.classList.remove("dragging"); place(); }
@@ -611,6 +649,75 @@ export async function renderKiosk(view) {
     }
   };
 
+  // ---- switching coffee ----------------------------------------------------
+  // The coffee on the home screen opens a list of the others, the one in the
+  // grinder first, then by when each was last in it; one never used sits by
+  // when it was added, so a bag just bought is near the top. A tap is the
+  // same switch as "use" on the coffees page: the server restores the grind,
+  // dose and roast date the coffee was left with.
+  const pickLayer = view.querySelector(".kiosk-pick");
+  const pickCell = (key) => pickLayer.querySelector(`[data-pick="${key}"]`);
+  const pickAct = (key) => pickLayer.querySelector(`[data-pick-act="${key}"]`);
+  /** null while closed, else the coffees in the order shown. */
+  let pick = null;
+  let pickPage = 0;
+  let picking = false;
+  const paintPick = () => {
+    const pages = Math.max(1, Math.ceil(pick.length / PICK_PAGE));
+    pickPage = Math.min(pickPage, pages - 1);
+    const shownCoffees = pick.slice(pickPage * PICK_PAGE, (pickPage + 1) * PICK_PAGE);
+    pickCell("list").innerHTML = shownCoffees.length ? shownCoffees.map(pickTile).join("") : `<p class="muted">${t("coffees.empty")}</p>`;
+    pickCell("page").textContent = `${pickPage + 1} / ${pages}`;
+    pickLayer.querySelector(".pager").hidden = pages < 2;
+    pickAct("prev").disabled = pickPage === 0;
+    pickAct("next").disabled = pickPage >= pages - 1;
+  };
+  const openPick = async () => {
+    if (mode !== "normal" || pick) return;
+    // A grind pressed just before belongs to the coffee being left: saved first.
+    if (saveTimer) { clearTimeout(saveTimer); await saveGrind(); }
+    let coffees;
+    try { ({ coffees } = await api.coffees()); } catch (err) { toast(err.message, "bad"); return; }
+    if (mode !== "normal") return;
+    const used = (c) => c.last_used_at ?? c.created_at ?? 0;
+    pick = coffees.sort((a, b) => b.in_use - a.in_use || used(b) - used(a));
+    pickPage = 0;
+    paintPick();
+    pickLayer.classList.add("show");
+  };
+  const closePick = () => {
+    pick = null;
+    pickLayer.classList.remove("show");
+  };
+  const choose = async (id) => {
+    const c = pick?.find((x) => x.id === id);
+    if (!c || picking) return;
+    if (c.in_use) return closePick();
+    picking = true;
+    pickLayer.classList.add("busy");
+    try {
+      const { setup } = await api.recordSetup({ coffee_id: c.id });
+      toast(setup?.grind_setting
+        ? t("coffees.now_in_use_grind", { name: c.name, grind: setup.grind_setting })
+        : t("coffees.now_in_use", { name: c.name }));
+      // A dose taken off ahead was the other coffee's stock.
+      deducted = null;
+      closePick();
+      await refresh();
+    } catch (err) {
+      toast(err.message, "bad");
+    } finally {
+      picking = false;
+      pickLayer.classList.remove("busy");
+    }
+  };
+  const onPickAction = (key) => {
+    if (key === "cancel") return closePick();
+    if (!pick) return;
+    pickPage += key === "next" ? 1 : -1;
+    paintPick();
+  };
+
   // ---- swipe -------------------------------------------------------------
   // Touch events with touch-action: none — the page, not the browser, decides
   // what a drag is (mouse too, for a desktop browser; WPE also sends a mouse
@@ -628,7 +735,7 @@ export async function renderKiosk(view) {
     const p = point(e);
     // Over the live layer a touch moves nothing: it is locked while the
     // coffee runs, and on the summary any touch is the way back.
-    start = { x: p.clientX, y: p.clientY, dragging: false, layer: mode !== "normal" || calib != null, mode };
+    start = { x: p.clientX, y: p.clientY, dragging: false, layer: mode !== "normal" || calib != null || pick != null, mode };
   };
   const onMove = (e) => {
     if (!start || start.layer || isEcho(e)) return;
@@ -679,6 +786,12 @@ export async function renderKiosk(view) {
     const act = e.target.closest("[data-calib-act]");
     if (act) return onCalibAction(act.dataset.calibAct);
     if (calib) return;
+    const pickBtn = e.target.closest("[data-pick-act]");
+    if (pickBtn) return onPickAction(pickBtn.dataset.pickAct);
+    const chosen = e.target.closest("[data-pick-id]");
+    if (chosen) return choose(Number(chosen.dataset.pickId));
+    if (pick) return;
+    if (e.target.closest("[data-pick-open]")) return openPick();
     const range = e.target.closest("[data-link-range]");
     if (range) {
       linkRange = range.dataset.linkRange;

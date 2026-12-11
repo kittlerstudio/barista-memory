@@ -108,3 +108,23 @@ test("the coffee list shows where each coffee was left, the grind a switch resto
   assert.equal(coffeeSummary(db, a.id)!.last_grind, "7.5");
   done();
 });
+
+test("the coffee list says when each coffee was last in the grinder", () => {
+  const { db, done } = scratch();
+  const now = Math.floor(Date.now() / 1000);
+  const a = createCoffee(db, { name: "Kenya Kii" });
+  const b = createCoffee(db, { name: "Brazil Cerrado" });
+  const fresh = createCoffee(db, { name: "Kolumbie Dulce" });
+  recordSetup(db, { coffee_id: a.id, grind_setting: "8", valid_from: now - 300 });
+  recordSetup(db, { coffee_id: b.id, valid_from: now - 200 });
+  // A grind change is still the coffee in use.
+  recordSetup(db, { grind_setting: "13", valid_from: now - 150 });
+  recordSetup(db, { coffee_id: a.id, valid_from: now - 100 });
+  recordSetup(db, { coffee_id: b.id, valid_from: now + 3600 });
+
+  const byId = new Map(listCoffees(db).map((c) => [c.id, c]));
+  assert.equal(byId.get(a.id)!.last_used_at, now - 100);
+  assert.equal(byId.get(b.id)!.last_used_at, now - 150, "a period ahead of time has not happened yet");
+  assert.equal(byId.get(fresh.id)!.last_used_at, null);
+  done();
+});
