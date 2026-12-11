@@ -46,6 +46,18 @@ export const config = {
   webUrl: (process.env.GAGGIMATE_WEB_URL ?? "").replace(/\/$/, ""),
   /** Bluetooth address of the receipt printer (MXW01 class). Settings in the DB override. */
   printerMac: process.env.GAGGIMATE_PRINTER_MAC ?? "",
+  /**
+   * Print agent that drives the printer from another host's Bluetooth, e.g.
+   * the kiosk Pi next to the machine (`src/printer/agent.ts`); unset = this
+   * host's own BlueZ. Settings in the DB override.
+   */
+  printHost: process.env.GAGGIMATE_PRINT_HOST ?? "",
+  /**
+   * Bearer token for the print agent, when it was started with one. Kept in
+   * the environment like the API key: the settings table travels with every
+   * export.
+   */
+  printAgentToken: process.env.GAGGIMATE_PRINT_AGENT_TOKEN ?? "",
   /** Warm-up percent at which the "ready" sensor turns on. */
   readyPct: Number(process.env.GAGGIMATE_READY_PCT ?? 85),
   /**

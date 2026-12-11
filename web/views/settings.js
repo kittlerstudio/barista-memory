@@ -7,6 +7,20 @@ import { toast } from "../lib/fmt.js";
  * and what the receipt says. Kept off the Machine page so that one stays a
  * reading, not a form.
  */
+const escapeAttr = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+/**
+ * Where jobs go: this server's Bluetooth, or a print agent on the kiosk
+ * next to the printer. An agent that does not answer is said plainly here,
+ * so a failed print is not the first sign of it.
+ */
+function printerReachNote(printer) {
+  if (printer.via !== "agent") return printer.bluetooth ? "" : `<p class="muted small">${t("printer.no_bluetooth")}</p>`;
+  if (!printer.reachable) return `<p class="small" style="color:var(--bad)">${t("printer.agent_down", { url: printer.url })}${printer.message ? ` <span class="faint">${escapeAttr(printer.message)}</span>` : ""}</p>`;
+  if (!printer.bluetooth) return `<p class="small" style="color:var(--bad)">${t("printer.agent_no_bluetooth", { url: printer.url })}</p>`;
+  return `<p class="faint small">${t("printer.agent_ok", { url: printer.url, version: printer.version ?? "?" })}</p>`;
+}
+
 export async function renderSettings(view) {
   const load = async () => {
     const [printer, latest, stock, assistant] = await Promise.all([
@@ -26,12 +40,15 @@ export async function renderSettings(view) {
         <section class="card">
           <div class="card-head"><h2>${t("printer.title")}</h2><span class="row">${ps?.mac ? `<button class="btn sm ghost" id="printer-status">${t("printer.status")}</button><button class="btn sm ghost" id="printer-test">${t("printer.test")}</button>` : ""}</span></div>
           ${printer ? `
-            ${printer.bluetooth ? "" : `<p class="muted small">${t("printer.no_bluetooth")}</p>`}
+            ${printerReachNote(printer)}
             <div class="form">
               <div class="field"><label>${t("printer.mac")}</label>
                 <div class="row"><input id="printer-mac" value="${ps.mac}" placeholder="48:0F:57:…" style="flex:1;font-family:inherit" class="num">
                   <button class="btn sm ghost" id="printer-scan" ${printer.bluetooth ? "" : "disabled"}>${t("printer.scan")}</button></div></div>
               <div id="printer-found"></div>
+              <div class="field"><label>${t("printer.host")}</label>
+                <input id="printer-host" value="${escapeAttr(ps.host ?? "")}" placeholder="${t("printer.host_placeholder")}" class="num" style="font-family:inherit">
+                <span class="faint small">${t("printer.host_hint")}</span></div>
               <label class="row"><input type="checkbox" id="printer-auto" ${ps.print_each_shot ? "checked" : ""}> ${t("printer.auto")}</label>
               <div class="grid cols-2">
                 <div class="field"><label>${t("printer.lang")}</label><select id="printer-lang"><option value="cs" ${ps.lang === "cs" ? "selected" : ""}>Čeština</option><option value="en" ${ps.lang === "en" ? "selected" : ""}>English</option></select></div>
@@ -145,6 +162,7 @@ export async function renderSettings(view) {
       const button = e.currentTarget; button.disabled = true; button.textContent = t("printer.scanning");
       try {
         const found = await api.scanPrinters();
+        if (found.message) toast(found.message, "bad");
         const box = view.querySelector("#printer-found");
         box.innerHTML = found.devices.length ? `<div class="list">${found.devices.slice(0, 12).map((d) => `
           <div class="row spread" style="padding:6px 0;border-top:1px solid var(--line)">
@@ -159,6 +177,7 @@ export async function renderSettings(view) {
       try {
         await api.updatePrinter({
           mac: view.querySelector("#printer-mac").value,
+          host: view.querySelector("#printer-host").value,
           print_each_shot: view.querySelector("#printer-auto").checked,
           lang: view.querySelector("#printer-lang").value,
           intensity: Number(view.querySelector("#printer-intensity").value),

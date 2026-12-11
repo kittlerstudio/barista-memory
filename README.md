@@ -166,6 +166,19 @@ the Machine page, test, switch on "print every shot". `cli print [id]`,
 `cli printer-test`, the `print_receipt` MCP tool and a Home Assistant button
 entity do the same.
 
+**When the server is out of Bluetooth range of the printer**, run the print
+agent on a small Linux box next to it (the kiosk Pi, say) and put that box's
+address in Settings → Receipt printer → *Print through (host)*, or in
+`GAGGIMATE_PRINT_HOST`. The server still renders every receipt; it sends the
+finished rows over HTTP (port 8093) and the agent drives the printer through
+its own BlueZ with the same driver code (`src/printer/agent.ts`). Every print
+path — after each shot, the UI and kiosk buttons, the CLI, the MCP — follows
+the setting, and so do status and scan. An agent that does not answer is
+reported within 2.5 s instead of hanging the print. Install it with
+`deploy/print-agent/deploy.sh <ssh-host>` and, once, its `setup.sh` (Node
+from apt, BlueZ experimental mode, a systemd unit); see
+[deploy/print-agent/README.md](deploy/print-agent/README.md).
+
 ### Moving the archive
 
 Settings → Archive transfer downloads the whole archive as one SQLite file
@@ -416,9 +429,12 @@ src/
   liveTelemetry.ts       the status stream merged and fanned out for api/live
   web/server.ts          JSON API + static files for the web UI
   cli.ts                 same operations without an MCP client
+  printer/               receipt printer: MXW01 protocol, BlueZ over D-Bus,
+                         and the print agent for a printer on another host
 web/                     the UI: no build step, ES modules, uPlot, Inter
 scripts/archive.sh       runs the CLI on the server over ssh
 deploy/                  systemd unit and deployment notes
+deploy/print-agent/      bundling and installing the print agent on a kiosk Pi
 ```
 
 `device/parsers/`, `device/shotTransformer.ts`, `device/machineSettings.ts`
@@ -451,6 +467,8 @@ transition must not reset the description or the selected flag.
 | `GAGGIMATE_HA_DISCOVERY` | `homeassistant` | Home Assistant's MQTT discovery prefix. |
 | `GAGGIMATE_READY_PCT` | `85` | Warm-up percent at which *Machine ready* turns on. |
 | `GAGGIMATE_PRINTER_MAC` | unset | Bluetooth address of the receipt printer (the UI can override it). |
+| `GAGGIMATE_PRINT_HOST` | unset | Print agent that drives the printer from another host's Bluetooth, e.g. `192.168.1.113` (port 8093 unless given); the UI can override it. Unset = this host's BlueZ. |
+| `GAGGIMATE_PRINT_AGENT_TOKEN` | unset | Bearer token for the print agent, when it was started with `PRINT_AGENT_TOKEN`. |
 | `GAGGIMATE_LANG` | `en` | Receipt language, `cs` or `en`. |
 | `GAGGIMATE_WEB_URL` | unset | Public base URL of the web UI; receipts then carry a QR code to the shot. |
 | `GAGGIMATE_ANTHROPIC_KEY` | unset | Anthropic API key; set, it enables the in-app assistant and receipt captions. `ANTHROPIC_API_KEY` is read too. |

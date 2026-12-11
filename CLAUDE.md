@@ -231,6 +231,18 @@ path printed shot 415 (`systemctl disable --now c19-autoprint`); it is kept
 only as a reference driver. The printer sleeps: "not seen by Bluetooth"
 means switch it on, not a bug. Only one print at a time per process.
 
+**The printer may be driven from another host.** With a print host set
+(`printer_host`, `GAGGIMATE_PRINT_HOST`) `printReceipt` sends the packed rows
+to the print agent (`printer/agent.ts`) on a Pi in Bluetooth range — the
+kiosk, since rpi-server is rooms away — and the agent runs the same driver
+(`printer/link.ts`) on its own BlueZ. Rendering stays on the server. The
+agent is shipped as five compiled modules plus dbus-next
+(`deploy/print-agent/bundle.mjs` lists them), so nothing it imports may
+reach `config.ts`, the database or anything else; a new import there must be
+added to that list. Every call probes `/health` with a 2.5 s timeout first:
+a kiosk that is off is silent, like the machine, and a print would otherwise
+wait out its 280 s budget.
+
 **A shot's profile is archived only while it can still be the right one.**
 The `.slog` names the phases that ran (`phaseNumber` = index in the profile)
 but not their type or exit conditions, and a profile is edited in place: a

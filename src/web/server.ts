@@ -9,8 +9,7 @@ import { config } from "../config.js";
 import { openDatabase, currentSetup, type ShotContextRow } from "../db/db.js";
 import { listProfiles, getProfile, fetchRawSettings } from "../device/client.js";
 import { renderShotReceipt } from "../receipt.js";
-import { printShot, printTest, printerStatus, printerSettings, updatePrinterSettings, findPrinters } from "../printer/index.js";
-import { bluetoothAvailable } from "../printer/bluez.js";
+import { printShot, printTest, printerStatus, printerSettings, updatePrinterSettings, findPrinters, printerReach } from "../printer/index.js";
 import { exportArchive, importArchive } from "../transfer.js";
 import { liveStatus, machineReachable } from "../liveStatus.js";
 import { liveTelemetry } from "../liveTelemetry.js";
@@ -346,16 +345,20 @@ route("POST", "/api/import", async (req, res) => {
 });
 
 route("GET", "/api/printer", async (_req, res) => {
-  json(res, 200, { settings: printerSettings(db), bluetooth: await bluetoothAvailable() });
+  json(res, 200, { settings: printerSettings(db), ...(await printerReach(db)) });
 });
 
 route("PATCH", "/api/printer", async (req, res) => {
   const body = await readJson(req);
-  json(res, 200, { settings: updatePrinterSettings(db, body) });
+  try {
+    json(res, 200, { settings: updatePrinterSettings(db, body) });
+  } catch (error) {
+    json(res, 400, { error: "BAD_SETTING", message: error instanceof Error ? error.message : String(error) });
+  }
 });
 
 route("POST", "/api/printer/scan", async (_req, res) => {
-  json(res, 200, await findPrinters());
+  json(res, 200, await findPrinters(db));
 });
 
 route("POST", "/api/printer/test", async (_req, res) => {

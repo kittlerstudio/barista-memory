@@ -1,0 +1,28 @@
+# The receipt print agent, on the Pi that is in Bluetooth range of the
+# printer. setup.sh fills in @USER@ and @DIR@ and installs this as
+# /etc/systemd/system/barista-print-agent.service.
+[Unit]
+Description=Barista receipt print agent (MXW01 over BlueZ)
+After=bluetooth.service network-online.target
+Wants=bluetooth.service network-online.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@DIR@
+# PRINT_AGENT_PORT (8093), PRINT_AGENT_BIND (0.0.0.0), PRINT_AGENT_TOKEN.
+EnvironmentFile=-/etc/default/barista-print-agent
+# A small heap: the agent holds one job (~200 KB of JSON) at a time, and the
+# Pi Zero 2 W shares its 415 MB with the kiosk's browser.
+ExecStart=/usr/bin/node --max-old-space-size=24 @DIR@/printer/agent.js
+Restart=on-failure
+RestartSec=5
+# A runaway agent must not push the kiosk browser into swap.
+MemoryMax=96M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

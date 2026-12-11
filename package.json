@@ -12,6 +12,7 @@
     "cli": "node dist/cli.js",
     "deploy": "scripts/deploy.sh",
     "web": "node dist/web/server.js",
+    "print-agent": "node dist/printer/agent.js",
     "test": "npm run build && node --test \"dist/**/*.test.js\" \"web/**/*.test.js\""
   },
   "dependencies": {
