@@ -13,17 +13,18 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")/../.." && pwd)"
-[ -f "$HERE/.env" ] && { set -a; . "$HERE/.env"; set +a; }
+[[ -f "$HERE/.env" ]] && { set -a; . "$HERE/.env"; set +a; }
 TARGET="${1:-${GAGGIMATE_PRINT_AGENT_SSH:?give an ssh target or set GAGGIMATE_PRINT_AGENT_SSH in .env}}"
 REMOTE_DIR=barista-print-agent   # relative to the ssh user's home
 
 cd "$HERE"
-if [ -n "$(git status --porcelain)" ]; then
+if [[ -n "$(git status --porcelain)" ]]; then
   echo "working tree is not clean; commit first, so VERSION names what is deployed" >&2; exit 1
 fi
 version="$(git rev-parse --short HEAD)"
 
-npx tsc -p .
+# The checkout's own compiler (npm ci), never one npx might fetch.
+"$HERE/node_modules/.bin/tsc" -p .
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 node deploy/print-agent/bundle.mjs "$stage/bundle" "$version"

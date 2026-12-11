@@ -60,8 +60,9 @@ function bad(message: string): HttpError {
 }
 
 function macOf(body: Record<string, unknown>): string {
-  const mac = String(body.mac ?? "").trim().toUpperCase();
-  if (!MAC_PATTERN.test(mac)) throw bad(`mac must look like 48:0F:57:00:00:00, got "${body.mac ?? ""}"`);
+  const given = typeof body.mac === "string" ? body.mac : "";
+  const mac = given.trim().toUpperCase();
+  if (!MAC_PATTERN.test(mac)) throw bad(`mac must look like 48:0F:57:00:00:00, got "${given}"`);
   return mac;
 }
 
@@ -109,36 +110,44 @@ export function createAgentServer(options: AgentOptions = {}): Server {
     }
   };
 
+  const health = async (): Promise<AgentHealth> => {
+    // Bounded well inside the server's probe timeout: a hung D-Bus must
+    // read as "no Bluetooth", not as an agent that does not answer.
+    const bluetooth = await Promise.race([driver.available().catch(() => false), new Promise<boolean>((r) => { setTimeout(r, HEALTH_BLUETOOTH_MS, false).unref(); })]);
+    return { agent: AGENT_NAME, version, bluetooth, busy };
+  };
+
+  const print = async (req: IncomingMessage): Promise<AgentPrintResult> => {
+    const job = jobOf(await readJson(req));
+    const started = Date.now();
+    log(`print ${job.lines} lines to ${job.mac}`);
+    const result = await exclusive("print", () => driver.print(job.mac, job.rows, job.lines, job.intensity));
+    const unconfirmed = result.completed ? "" : " (completion not confirmed)";
+    log(`printed ${result.lines} lines in ${((Date.now() - started) / 1000).toFixed(1)} s${unconfirmed}`);
+    return { ok: true, ...result };
+  };
+
+  const routes: Record<string, (req: IncomingMessage) => Promise<unknown>> = {
+    "GET /health": () => health(),
+    "POST /print": print,
+    // One attempt, as on the server: this answers a button in the UI.
+    "POST /status": async (req) => {
+      const mac = macOf(await readJson(req));
+      return { ok: true, status: await exclusive("status", () => driver.status(mac, 1)) };
+    },
+    "POST /scan": async (req) => {
+      const seconds = Math.max(1, Math.min(30, Number((await readJson(req)).seconds) || 8));
+      return { bluetooth: true, devices: await exclusive("scan", () => driver.scan(seconds)) };
+    },
+  };
+
   return createServer(async (req, res) => {
     try {
       if (!authorized(req, token)) throw new HttpError(401, { ok: false, code: "UNAUTHORIZED", message: "missing or wrong bearer token" });
-      const path = (req.url ?? "/").split("?")[0];
-      if (req.method === "GET" && path === "/health") {
-        // Bounded well inside the server's probe timeout: a hung D-Bus must
-        // read as "no Bluetooth", not as an agent that does not answer.
-        const bluetooth = await Promise.race([driver.available().catch(() => false), new Promise<boolean>((r) => { setTimeout(r, HEALTH_BLUETOOTH_MS, false).unref(); })]);
-        const health: AgentHealth = { agent: AGENT_NAME, version, bluetooth, busy };
-        return send(res, 200, health);
-      }
-      if (req.method === "POST" && path === "/print") {
-        const job = jobOf(await readJson(req));
-        const started = Date.now();
-        log(`print ${job.lines} lines to ${job.mac}`);
-        const result = await exclusive("print", () => driver.print(job.mac, job.rows, job.lines, job.intensity));
-        log(`printed ${result.lines} lines in ${((Date.now() - started) / 1000).toFixed(1)} s${result.completed ? "" : " (completion not confirmed)"}`);
-        const body: AgentPrintResult = { ok: true, ...result };
-        return send(res, 200, body);
-      }
-      if (req.method === "POST" && path === "/status") {
-        const mac = macOf(await readJson(req));
-        // One attempt, as on the server: this answers a button in the UI.
-        return send(res, 200, { ok: true, status: await exclusive("status", () => driver.status(mac, 1)) });
-      }
-      if (req.method === "POST" && path === "/scan") {
-        const seconds = Math.max(1, Math.min(30, Number((await readJson(req)).seconds) || 8));
-        return send(res, 200, { bluetooth: true, devices: await exclusive("scan", () => driver.scan(seconds)) });
-      }
-      send(res, 404, { ok: false, code: "BAD_REQUEST", message: `no ${req.method} ${path}` });
+      const key = `${req.method} ${(req.url ?? "/").split("?")[0]}`;
+      const handler = routes[key];
+      if (!handler) return send(res, 404, { ok: false, code: "BAD_REQUEST", message: `no ${key}` });
+      send(res, 200, await handler(req));
     } catch (error) {
       if (error instanceof HttpError) return send(res, error.status, error.body);
       send(res, 500, { ok: false, code: "PRINT_FAILED", message: error instanceof Error ? error.message : String(error) });

@@ -7,7 +7,7 @@ import { toast } from "../lib/fmt.js";
  * and what the receipt says. Kept off the Machine page so that one stays a
  * reading, not a form.
  */
-const escapeAttr = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+const escapeAttr = (s) => String(s).replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 
 /**
  * Where jobs go: this server's Bluetooth, or a print agent on the kiosk
@@ -16,7 +16,10 @@ const escapeAttr = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;
  */
 function printerReachNote(printer) {
   if (printer.via !== "agent") return printer.bluetooth ? "" : `<p class="muted small">${t("printer.no_bluetooth")}</p>`;
-  if (!printer.reachable) return `<p class="small" style="color:var(--bad)">${t("printer.agent_down", { url: printer.url })}${printer.message ? ` <span class="faint">${escapeAttr(printer.message)}</span>` : ""}</p>`;
+  if (!printer.reachable) {
+    const why = printer.message ? ' <span class="faint">' + escapeAttr(printer.message) + "</span>" : "";
+    return `<p class="small" style="color:var(--bad)">${t("printer.agent_down", { url: printer.url })}${why}</p>`;
+  }
   if (!printer.bluetooth) return `<p class="small" style="color:var(--bad)">${t("printer.agent_no_bluetooth", { url: printer.url })}</p>`;
   return `<p class="faint small">${t("printer.agent_ok", { url: printer.url, version: printer.version ?? "?" })}</p>`;
 }
