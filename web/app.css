@@ -448,3 +448,28 @@ html.kiosk .view { max-width: none; padding: 0; height: 100%; display: block; }
 .kiosk-calib-card .actions { display: flex; gap: 12px; }
 .kiosk-calib-card .actions .btn { flex: 1; height: 80px; border-radius: 10px; font-size: 22px; }
 .kiosk-calib-card .actions .btn[hidden] { display: none; }
+/* Switching coffee: the home screen's coffee opens it, over everything like
+   the weighing. Two columns of three; more coffees page, nothing scrolls. */
+.kiosk-coffee[data-pick-open], .kiosk-home [data-pick-open] { cursor: pointer; }
+.kiosk-coffee .swap { margin-left: 10px; font-size: 14px; letter-spacing: .04em; color: var(--accent); }
+.kiosk-pick { position: absolute; inset: 0; z-index: 3; padding: 16px; display: flex; background: var(--bg);
+              opacity: 0; pointer-events: none; transition: opacity .2s; }
+.kiosk-pick.show { opacity: 1; pointer-events: auto; }
+.kiosk-pick.busy .kiosk-pick-tile { opacity: .5; }
+.kiosk-pick-card { flex: 1; min-width: 0; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; line-height: normal; }
+.kiosk-pick-card .card-head { align-items: center; gap: 12px; margin-bottom: 0; }
+.kiosk-pick-card .card-head h2 { margin-right: auto; }
+.kiosk-pick-card .card-head .btn { height: 52px; min-width: 64px; padding: 0 18px; border-radius: 10px; font-size: 20px; }
+.kiosk-pick-card .pager { display: flex; align-items: center; gap: 10px; font-size: 18px; color: var(--text-2); }
+.kiosk-pick-card .pager[hidden] { display: none; }
+.kiosk-pick-card .pager .btn { font-size: 28px; }
+.kiosk-pick-list { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, 1fr); gap: 10px; }
+.kiosk-pick-tile { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 8px 16px;
+                   border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface-2); color: var(--text);
+                   text-align: left; font: inherit; cursor: pointer; }
+.kiosk-pick-tile:active { background: var(--line-2); }
+.kiosk-pick-tile.on { border-color: var(--accent); }
+.kiosk-pick-tile b { font-size: 21px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kiosk-pick-tile .roaster { font-size: 15px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 18px; }
+.kiosk-pick-tile .meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 15px; color: var(--text-3); white-space: nowrap; }
+.kiosk-pick-tile .meta .pill { font-size: 13px; }

@@ -52,6 +52,11 @@ export interface CoffeeSummary extends CoffeeRow {
   /** Where it was left: the grind and dose of its latest period, what a switch to it restores. */
   last_grind: string | null;
   last_dose_g: number | null;
+  /**
+   * When its latest period began; NULL if it was never in use. Periods follow
+   * one another, so this orders coffees by when each was last in the grinder.
+   */
+  last_used_at: number | null;
 }
 
 const TEXT_FIELDS = ["name", "roaster", "origin", "process", "roast_level", "note"] as const;
@@ -158,7 +163,8 @@ const SUMMARY_SQL = `
          (SELECT grind_setting FROM setups su WHERE su.coffee_id = c.id AND su.valid_from <= unixepoch()
            ORDER BY su.valid_from DESC, su.id DESC LIMIT 1) AS last_grind,
          (SELECT dose_g FROM setups su WHERE su.coffee_id = c.id AND su.valid_from <= unixepoch()
-           ORDER BY su.valid_from DESC, su.id DESC LIMIT 1) AS last_dose_g
+           ORDER BY su.valid_from DESC, su.id DESC LIMIT 1) AS last_dose_g,
+         (SELECT MAX(valid_from) FROM setups su WHERE su.coffee_id = c.id AND su.valid_from <= unixepoch()) AS last_used_at
   FROM coffees c
   LEFT JOIN shot_context s ON s.coffee_id = c.id`;
 
