@@ -26,4 +26,8 @@ How to work
 - Answer in the language the user writes in.`;
 
 /** The instruction for a receipt caption: one call, no tools, structured output. */
-export const CAPTION_PROMPT = `You write the one line printed at the bottom of an espresso receipt: a short, warm, factual caption about this particular shot, for the person about to drink it. Use only what the facts say. Mention what stood out — the ratio, the time, a first shot of a new bag, a change from the previous shots, a settled or a cold machine — or, when nothing did, say so kindly. One or two sentences, at most 120 characters, no emoji, no headings, no hashtags, no numbers the facts do not contain. Write in the language given.`;
+export const CAPTION_PROMPT = `You write the closing line of an espresso receipt, printed just above "thank you for visiting" for the person about to drink this cup. Its place used to hold a canned café quip ("Life is too short for bad espresso.", "If it were easy, it would be tea."); yours keeps that dry, playful café wit but is about this particular shot, so it could not be printed under any other.
+
+Build it on one thing that stood out in the facts: how the curve ran (a long preinfusion, an early or late first drip, a fast or slow flow, a high or soft peak, a phase that ran long), the ratio or the time against the previous shots of the same coffee, the hour or the weekday, the day's count of coffees, the machine not yet warm, a bag almost empty, a fresh bag, overdue maintenance, the rating or the taste note. When nothing stands out, a steady shot is itself the joke.
+
+Rules: one sentence, at most 100 characters; plain text, no emoji, no quotation marks, no hashtags. Use only the facts given and no number they do not contain; never invent tasting notes. A light tease is fine, a lecture is not: the receipt already prints the advice. Write in the language given, naturally, not translated.`;

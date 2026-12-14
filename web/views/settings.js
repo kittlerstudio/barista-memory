@@ -76,6 +76,11 @@ export async function renderSettings(view) {
               <label class="row"><input type="checkbox" id="rc-chart" ${rc.show_chart ? "checked" : ""}> ${t("receipt.show_chart")}</label>
               <label class="row"><input type="checkbox" id="rc-qr" ${rc.show_qr ? "checked" : ""}> ${t("receipt.show_qr")}</label>
             </div>
+            <div class="row">
+              <label class="row"><input type="checkbox" id="rc-flags" ${rc.show_flags ? "checked" : ""}> ${t("receipt.show_flags")}</label>
+              <label class="row"><input type="checkbox" id="rc-advice" ${rc.show_advice ? "checked" : ""}> ${t("receipt.show_advice")}</label>
+              <label class="row"><input type="checkbox" id="rc-maintenance" ${rc.show_maintenance ? "checked" : ""}> ${t("receipt.show_maintenance")}</label>
+            </div>
             ${assistant.enabled ? `<label class="row"><input type="checkbox" id="rc-auto-caption" ${rc.auto_caption ? "checked" : ""}> ${t("receipt.auto_caption")}</label>
             <p class="faint small">${t("receipt.auto_caption_hint")}</p>` : ""}
             <div class="row"><button class="btn primary sm" id="rc-save">${t("printer.save")}</button></div>
@@ -210,6 +215,9 @@ export async function renderSettings(view) {
           web_url: view.querySelector("#rc-url").value,
           show_chart: view.querySelector("#rc-chart").checked,
           show_qr: view.querySelector("#rc-qr").checked,
+          show_flags: view.querySelector("#rc-flags").checked,
+          show_advice: view.querySelector("#rc-advice").checked,
+          show_maintenance: view.querySelector("#rc-maintenance").checked,
           ...(view.querySelector("#rc-auto-caption") ? { auto_caption: view.querySelector("#rc-auto-caption").checked } : {}),
         });
         toast(t("printer.saved")); load();

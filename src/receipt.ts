@@ -191,6 +191,12 @@ export interface ReceiptOptions {
   web_url: string;
   show_chart: boolean;
   show_qr: boolean;
+  /** "Watch out: …" when the analysis flags the shot (an unusual curve, channeling, …). */
+  show_flags: boolean;
+  /** "Next time: …", the dial-in advice from the coffee's targets. */
+  show_advice: boolean;
+  /** "Maintenance overdue: …" — the machine's housekeeping, not this cup's. */
+  show_maintenance: boolean;
   /** Ask the assistant for a caption on every new coffee, before the automatic print. */
   auto_caption: boolean;
 }
@@ -204,6 +210,9 @@ export function receiptOptions(db: DatabaseSync): ReceiptOptions {
     web_url: getSetting(db, "web_url", config.webUrl).replace(/\/$/, ""),
     show_chart: getSetting(db, "receipt_chart", "1") === "1",
     show_qr: getSetting(db, "receipt_qr", "1") === "1",
+    show_flags: getSetting(db, "receipt_flags", "1") === "1",
+    show_advice: getSetting(db, "receipt_advice", "1") === "1",
+    show_maintenance: getSetting(db, "receipt_maintenance", "1") === "1",
     auto_caption: getSetting(db, "receipt_auto_caption", "0") === "1",
   };
 }
@@ -331,23 +340,24 @@ export async function renderShotReceipt(db: DatabaseSync, shotId: number, lang: 
 
   // One line of advice, from the coffee's targets; nothing when it has none.
   const verdict = verdictFor(db, c);
-  const phrase = verdict.code === "too_fast" || verdict.code === "too_slow" ? t[`${verdict.code}_${verdict.step ?? "small"}`] : t[verdict.code];
-  const flags = getAnalysis(db, c.id)?.flags ?? [];
+  const phrase = !o.show_advice ? null : verdict.code === "too_fast" || verdict.code === "too_slow" ? t[`${verdict.code}_${verdict.step ?? "small"}`] : t[verdict.code];
+  const flags = o.show_flags ? getAnalysis(db, c.id)?.flags ?? [] : [];
   if (phrase || flags.length) svg.rule();
   if (flags.length) svg.centered(`${t.watch}: ${flags.map((f) => t[f] ?? f).join(", ")}`, 15, 600);
   if (phrase) svg.centered(`${t.next}: ${phrase}`, 16, 600);
 
-  // The user's own line (or the assistant's), after the advice and before
-  // the housekeeping: it is about this cup, not about the machine.
+  // The user's own line, after the advice and before the housekeeping: it is
+  // about this cup, not about the machine. The assistant's line is a closing
+  // quip written for this shot and takes the canned greeting's place below.
   const caption = getCaption(db, c.id);
-  if (caption) { svg.rule(); svg.centered(caption.text, 16); }
+  if (caption && caption.source !== "assistant") { svg.rule(); svg.centered(caption.text, 16); }
 
-  const due = maintenanceStatus(db).filter((m) => m.enabled && m.state === "due");
+  const due = !o.show_maintenance ? [] : maintenanceStatus(db).filter((m) => m.enabled && m.state === "due");
   if (due.length) { svg.rule(); svg.centered(`${t.due} ${due.map((m) => t[m.key] ?? m.key).join(", ")}`, 15, 600); }
 
   svg.rule();
   const greetings = o.greetings.length ? o.greetings : GREETINGS[lang];
-  svg.centered(greetings[c.id % greetings.length], 16);
+  svg.centered(caption?.source === "assistant" ? caption.text : greetings[c.id % greetings.length], 16);
   svg.y += 4;
   svg.centered(o.thanks || t.thanks, 19, 600);
   if (o.show_qr && o.web_url) await qr(svg, `${o.web_url}/#/shots/${c.id}`);

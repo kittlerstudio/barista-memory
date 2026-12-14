@@ -3,6 +3,7 @@ import { config } from "../config.js";
 import { getSetting, setSetting } from "../settings.js";
 import { renderShotReceipt, renderTestReceipt, receiptOptions, type Receipt, type ReceiptOptions } from "../receipt.js";
 import type { Order } from "../priceList.js";
+import { getCaption } from "../captions.js";
 import { bluetoothAvailable, type FoundDevice } from "./bluez.js";
 import { packRows, DEFAULT_INTENSITY, type PrinterStatus } from "./mxw01.js";
 import { bluezDriver } from "./link.js";
@@ -43,6 +44,7 @@ export function printerSettings(db: DatabaseSync): PrinterSettings {
 type SettingsChange = Partial<{
   mac: string | null; host: string | null; print_each_shot: boolean; intensity: number; lang: string;
   cafe_name: string; cafe_tagline: string; thanks: string; greetings: string; web_url: string; show_chart: boolean; show_qr: boolean; auto_caption: boolean;
+  show_flags: boolean; show_advice: boolean; show_maintenance: boolean;
 }>;
 
 export function updatePrinterSettings(db: DatabaseSync, change: SettingsChange): PrinterSettings {
@@ -55,6 +57,9 @@ export function updatePrinterSettings(db: DatabaseSync, change: SettingsChange):
   if (change.show_chart !== undefined) setSetting(db, "receipt_chart", change.show_chart ? "1" : "0");
   if (change.show_qr !== undefined) setSetting(db, "receipt_qr", change.show_qr ? "1" : "0");
   if (change.auto_caption !== undefined) setSetting(db, "receipt_auto_caption", change.auto_caption ? "1" : "0");
+  if (change.show_flags !== undefined) setSetting(db, "receipt_flags", change.show_flags ? "1" : "0");
+  if (change.show_advice !== undefined) setSetting(db, "receipt_advice", change.show_advice ? "1" : "0");
+  if (change.show_maintenance !== undefined) setSetting(db, "receipt_maintenance", change.show_maintenance ? "1" : "0");
   if (change.mac !== undefined) setSetting(db, "printer_mac", change.mac ? change.mac.trim().toUpperCase() : null);
   if (change.host !== undefined) {
     // Refuse a value that is not a host now, not at the next print.
@@ -105,6 +110,18 @@ async function printReceipt(db: DatabaseSync, receipt: Receipt): Promise<PrintRe
 }
 
 export async function printShot(db: DatabaseSync, shotId: number, order: Order | null = null): Promise<PrintResult> {
+  // The closing line from Claude, when it is wanted and the daemon has not
+  // written it yet: a print by hand can come before the archive pass that
+  // would have. Bounded, and a miss prints the built-in line.
+  if (receiptOptions(db).auto_caption && !getCaption(db, shotId)) {
+    // Imported here, not at the top: caption.ts reads the printer settings, so a static import is a cycle.
+    const { suggestCaption, PRINT_CAPTION_TIMEOUT_MS } = await import("../assistant/caption.js");
+    const { assistantEnabled } = await import("../assistant/chat.js");
+    if (assistantEnabled()) {
+      const result = await suggestCaption(db, shotId, { timeoutMs: PRINT_CAPTION_TIMEOUT_MS });
+      if (!result.ok) console.log(`no caption for shot ${shotId}: ${result.message}`);
+    }
+  }
   const receipt = await renderShotReceipt(db, shotId, printerSettings(db).lang, order);
   if (!receipt) return { ok: false, code: "NOT_FOUND", message: `No archived shot ${shotId}` };
   return printReceipt(db, receipt);

@@ -317,11 +317,16 @@ blocks included: they must be replayed unchanged when a turn continues
 after a tool call. The API key lives only in the environment
 (`GAGGIMATE_ANTHROPIC_KEY`): the `settings` table travels with every export.
 
-**A receipt caption never delays a print.** `suggestCaption()` is one call
-with structured output and its own timeout (`AUTO_CAPTION_TIMEOUT_MS`); the
-daemon logs a miss and prints without. Auto-captions are off by default —
-the user asked for no machine-written text on receipts before the chat
-existed (2026-09-22); they turned it into an opt-in on 2026-09-25.
+**A receipt caption never holds up a print for long.** `suggestCaption()` is
+one call with structured output and its own timeout, on its own small model
+(`GAGGIMATE_CAPTION_MODEL`, Haiku by default — not the chat's). The daemon
+writes it right after archiving (`AUTO_CAPTION_TIMEOUT_MS`); a print by hand
+that comes first waits at most `PRINT_CAPTION_TIMEOUT_MS` and then prints the
+built-in line. The assistant's line is the receipt's closing quip and takes
+the canned greeting's place; a caption the user wrote stays in the middle.
+Auto-captions are off by default — the user asked for no machine-written
+text on receipts before the chat existed (2026-09-22); they turned it into
+an opt-in on 2026-09-25, and into the closing line on 2026-12-14.
 
 **The web UI and the MCP share every code path.** `src/web/server.ts` is a
 thin JSON translation of `shots.ts`, `profiles.ts`, `stats.ts`, `events.ts`,
