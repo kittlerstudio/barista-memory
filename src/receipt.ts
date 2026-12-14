@@ -12,6 +12,7 @@ import { verdictFor } from "./dialin.js";
 import { getAnalysis } from "./anomaly.js";
 import { getSetting } from "./settings.js";
 import { getCaption } from "./captions.js";
+import { formatMoney, type Order } from "./priceList.js";
 
 /**
  * A receipt for one shot, as a 384 px wide image: what a cat-printer class
@@ -77,10 +78,10 @@ const GREETINGS: Record<"cs" | "en", string[]> = {
 
 const T: Record<"cs" | "en", Record<string, string>> = {
   cs: { title: "ESPRESSO", grind: "Mletí", dose: "Dávka", cup: "V šálku", ratio: "poměr", time: "Čas", preinf: "preinfuze", temp: "Teplota", target: "cíl", peak: "Špička", decline: "pokles", machine: "Stroj", warm: "nahřátí", pressure: "tlak (bar)", flow: "průtok (ml/s)", thanks: "Děkujeme za návštěvu!", due: "Údržba po termínu:", backflush: "proplach", cafiza: "Cafiza", descale: "odvápnění", water_filter: "filtr vody", gasket: "těsnění", test: "Zkušební tisk", unrated: "",
-    next: "Příště", on_target: "tak akorát, nic neměň", too_fast_small: "o kousek jemněji", too_fast_large: "výrazně jemněji", too_slow_small: "o kousek hruběji", too_slow_large: "výrazně hruběji", ratio_low: "nech téct o něco déle", ratio_high: "zastav o něco dřív",
+    total: "Celkem", next: "Příště", on_target: "tak akorát, nic neměň", too_fast_small: "o kousek jemněji", too_fast_large: "výrazně jemněji", too_slow_small: "o kousek hruběji", too_slow_large: "výrazně hruběji", ratio_low: "nech téct o něco déle", ratio_high: "zastav o něco dřív",
     watch: "Pozor", channeling: "channeling", choked: "ucpaný puk", low_pressure: "nízký tlak", temperature_unstable: "kolísá teplota", off_pattern: "jiný průběh než obvykle" },
   en: { title: "ESPRESSO", grind: "Grind", dose: "Dose", cup: "In the cup", ratio: "ratio", time: "Time", preinf: "preinfusion", temp: "Temperature", target: "target", peak: "Peak", decline: "decline", machine: "Machine", warm: "warm-up", pressure: "pressure (bar)", flow: "flow (ml/s)", thanks: "Thank you for visiting!", due: "Maintenance overdue:", backflush: "backflush", cafiza: "Cafiza", descale: "descaling", water_filter: "water filter", gasket: "gasket", test: "Test print", unrated: "",
-    next: "Next time", on_target: "spot on, change nothing", too_fast_small: "a touch finer", too_fast_large: "much finer", too_slow_small: "a touch coarser", too_slow_large: "much coarser", ratio_low: "let it run a little longer", ratio_high: "stop a little earlier",
+    total: "Total", next: "Next time", on_target: "spot on, change nothing", too_fast_small: "a touch finer", too_fast_large: "much finer", too_slow_small: "a touch coarser", too_slow_large: "much coarser", ratio_low: "let it run a little longer", ratio_high: "stop a little earlier",
     watch: "Watch out", channeling: "channeling", choked: "choked puck", low_pressure: "low pressure", temperature_unstable: "unstable temperature", off_pattern: "unlike the usual curve" },
 };
 
@@ -232,8 +233,28 @@ async function rasterise(svgText: string): Promise<Receipt> {
   return { svg: svgText, png: image.asPng(), raster: { black, width, height } };
 }
 
-/** The receipt for an archived shot. */
-export async function renderShotReceipt(db: DatabaseSync, shotId: number, lang: "cs" | "en" = config.lang): Promise<Receipt | null> {
+/** The drinks this cup was part of, priced, and what they come to — as a till would print it. */
+function bill(svg: Svg, order: Order, t: Record<string, string>, lang: "cs" | "en") {
+  const money = (v: number) => formatMoney(v, order.currency, lang);
+  svg.y += 4;
+  for (const l of order.lines) {
+    svg.y += 24;
+    const label = `${l.qty}× ${l.name}`;
+    // A price column of up to ~10 characters leaves the name about 28.
+    svg.text(M, svg.y, label.length > 28 ? label.slice(0, 27) + "…" : label, 18);
+    svg.text(RECEIPT_WIDTH - M, svg.y, money(l.amount), 18, { anchor: "end" });
+  }
+  svg.y += 12;
+  svg.line(M + 4, svg.y, RECEIPT_WIDTH - M - 4, svg.y, 1, "4,3");
+  svg.y += 28;
+  svg.text(M, svg.y, t.total, 22, { weight: 600 });
+  svg.text(RECEIPT_WIDTH - M, svg.y, money(order.total), 24, { weight: 600, anchor: "end" });
+  svg.y += 4;
+  svg.rule();
+}
+
+/** The receipt for an archived shot; with an order, the drinks and a total under the heading. */
+export async function renderShotReceipt(db: DatabaseSync, shotId: number, lang: "cs" | "en" = config.lang, order: Order | null = null): Promise<Receipt | null> {
   const loaded = loadArchivedShot(db, shotId, true);
   if (!loaded) return null;
   const { context: c, shot } = loaded;
@@ -259,6 +280,7 @@ export async function renderShotReceipt(db: DatabaseSync, shotId: number, lang: 
   svg.text(RECEIPT_WIDTH / 2, svg.y, `${when.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "long" })} · ${when.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}`, 15, { anchor: "middle" });
   svg.y += 6;
   svg.rule();
+  if (order) bill(svg, order, t, lang);
 
   if (c.bean) {
     svg.y += 20; svg.text(RECEIPT_WIDTH / 2, svg.y, c.bean, 22, { weight: 600, anchor: "middle" });

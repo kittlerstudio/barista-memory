@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { config } from "../config.js";
 import { getSetting, setSetting } from "../settings.js";
 import { renderShotReceipt, renderTestReceipt, receiptOptions, type Receipt, type ReceiptOptions } from "../receipt.js";
+import type { Order } from "../priceList.js";
 import { bluetoothAvailable, type FoundDevice } from "./bluez.js";
 import { packRows, DEFAULT_INTENSITY, type PrinterStatus } from "./mxw01.js";
 import { bluezDriver } from "./link.js";
@@ -103,8 +104,8 @@ async function printReceipt(db: DatabaseSync, receipt: Receipt): Promise<PrintRe
   }
 }
 
-export async function printShot(db: DatabaseSync, shotId: number): Promise<PrintResult> {
-  const receipt = await renderShotReceipt(db, shotId, printerSettings(db).lang);
+export async function printShot(db: DatabaseSync, shotId: number, order: Order | null = null): Promise<PrintResult> {
+  const receipt = await renderShotReceipt(db, shotId, printerSettings(db).lang, order);
   if (!receipt) return { ok: false, code: "NOT_FOUND", message: `No archived shot ${shotId}` };
   return printReceipt(db, receipt);
 }

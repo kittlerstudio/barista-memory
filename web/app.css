@@ -471,6 +471,22 @@ html.kiosk .view { max-width: none; padding: 0; height: 100%; display: block; }
                    border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface-2); color: var(--text);
                    text-align: left; font: inherit; cursor: pointer; }
 .kiosk-pick-tile:active { background: var(--line-2); }
+/* The drinks before a print: four columns of two, a tap adds one. */
+.kiosk-order-list { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(2, 1fr); gap: 10px; }
+.kiosk-order-tile { position: relative; min-width: 0; }
+.kiosk-order-tile .add { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 8px 14px;
+                         border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface-2); color: var(--text);
+                         text-align: left; font: inherit; cursor: pointer; }
+.kiosk-order-tile .add:active { background: var(--line-2); }
+.kiosk-order-tile.on .add { border-color: var(--accent); }
+.kiosk-order-tile b { font-size: 19px; font-weight: 600; line-height: 1.15; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.kiosk-order-tile .price { font-size: 16px; color: var(--text-2); }
+.kiosk-order-tile .count { position: absolute; top: 8px; right: 10px; font-size: 22px; font-weight: 600; color: var(--accent); pointer-events: none; }
+.kiosk-order-tile .dec { position: absolute; right: 6px; bottom: 6px; width: 48px; height: 44px; display: grid; place-items: center;
+                         border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg); color: var(--text); cursor: pointer; }
+.kiosk-order-tile .dec svg { width: 26px; height: 26px; stroke: currentColor; stroke-width: 3; fill: none; }
+.kiosk-order-card .actions { display: flex; gap: 12px; }
+.kiosk-order-card .actions .btn { flex: 1; height: 64px; border-radius: 10px; font-size: 21px; }
 .kiosk-pick-tile.on { border-color: var(--accent); }
 .kiosk-pick-tile b { font-size: 21px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kiosk-pick-tile .roaster { font-size: 15px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 18px; }

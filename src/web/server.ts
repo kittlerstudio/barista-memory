@@ -32,6 +32,7 @@ import { suggestFor, verdictFor } from "../dialin.js";
 import { getAnalysis, analysesFor } from "../anomaly.js";
 import { exportSetupCard, importSetupCard } from "../setupCard.js";
 import { getSetting } from "../settings.js";
+import { priceList, priceOrder, updatePriceList } from "../priceList.js";
 import { setSetting } from "../settings.js";
 import { loadArchivedShot, pressureSparkline } from "../shots.js";
 import { saveProfileMerged, selectProfileOnMachine } from "../profiles.js";
@@ -193,6 +194,8 @@ route("GET", "/api/kiosk", async (_req, res) => {
     warmth: machineWarmth(db),
     // Whether the summary offers a print: a receipt printer has an address.
     printer: Boolean(printerSettings(db).mac),
+    // The drinks the print button offers; an empty list prints at once.
+    prices: priceList(db),
     server_time: Math.floor(Date.now() / 1000),
   });
 });
@@ -276,8 +279,16 @@ route("GET", "/api/shots", async (_req, res, _p, url) => {
   });
 });
 
-route("GET", "/api/shots/:id/receipt.png", async (_req, res, p) => {
-  const receipt = await renderShotReceipt(db, Number(p.id), printerSettings(db).lang);
+route("GET", "/api/shots/:id/receipt.png", async (_req, res, p, url) => {
+  // ?order=[{"name":"Cappuccino","qty":2}] previews the receipt with a bill.
+  let order;
+  try {
+    const raw = url.searchParams.get("order");
+    order = priceOrder(db, raw ? JSON.parse(raw) : null);
+  } catch (error) {
+    return json(res, 400, { error: "BAD_ORDER", message: error instanceof Error ? error.message : String(error) });
+  }
+  const receipt = await renderShotReceipt(db, Number(p.id), printerSettings(db).lang, order);
   if (!receipt) return json(res, 404, { error: "SHOT_NOT_FOUND" });
   res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "no-cache" });
   res.end(Buffer.from(receipt.png));
@@ -315,8 +326,15 @@ route("GET", "/api/profile-snapshots/:id/profile.json", async (_req, res, p) => 
   sendProfile(res, snapshotDownload(db, Number(p.id)));
 });
 
-route("POST", "/api/shots/:id/print", async (_req, res, p) => {
-  const result = await printShot(db, Number(p.id));
+route("POST", "/api/shots/:id/print", async (req, res, p) => {
+  // An optional body { order: [{ name, qty }] } puts the drinks and a total on it.
+  let order;
+  try {
+    order = priceOrder(db, (await readJson(req)).order ?? null);
+  } catch (error) {
+    return json(res, 400, { ok: false, code: "BAD_ORDER", message: error instanceof Error ? error.message : String(error) });
+  }
+  const result = await printShot(db, Number(p.id), order);
   json(res, result.ok ? 200 : result.code === "NOT_FOUND" ? 404 : 502, result);
 });
 
@@ -356,6 +374,18 @@ route("PATCH", "/api/printer", async (req, res) => {
     json(res, 200, { settings: updatePrinterSettings(db, body) });
   } catch (error) {
     json(res, 400, { error: "BAD_SETTING", message: error instanceof Error ? error.message : String(error) });
+  }
+});
+
+route("GET", "/api/price-list", async (_req, res) => {
+  json(res, 200, priceList(db));
+});
+
+route("PUT", "/api/price-list", async (req, res) => {
+  try {
+    json(res, 200, updatePriceList(db, await readJson(req)));
+  } catch (error) {
+    json(res, 400, { error: "BAD_PRICE_LIST", message: error instanceof Error ? error.message : String(error) });
   }
 });
 
