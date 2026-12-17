@@ -346,18 +346,17 @@ export async function renderShotReceipt(db: DatabaseSync, shotId: number, lang: 
   if (flags.length) svg.centered(`${t.watch}: ${flags.map((f) => t[f] ?? f).join(", ")}`, 15, 600);
   if (phrase) svg.centered(`${t.next}: ${phrase}`, 16, 600);
 
-  // The user's own line, after the advice and before the housekeeping: it is
-  // about this cup, not about the machine. The assistant's line is a closing
-  // quip written for this shot and takes the canned greeting's place below.
+  // The user's own line (or the assistant's), after the advice and before
+  // the housekeeping: it is about this cup, not about the machine.
   const caption = getCaption(db, c.id);
-  if (caption && caption.source !== "assistant") { svg.rule(); svg.centered(caption.text, 16); }
+  if (caption) { svg.rule(); svg.centered(caption.text, 16); }
 
   const due = !o.show_maintenance ? [] : maintenanceStatus(db).filter((m) => m.enabled && m.state === "due");
   if (due.length) { svg.rule(); svg.centered(`${t.due} ${due.map((m) => t[m.key] ?? m.key).join(", ")}`, 15, 600); }
 
   svg.rule();
   const greetings = o.greetings.length ? o.greetings : GREETINGS[lang];
-  svg.centered(caption?.source === "assistant" ? caption.text : greetings[c.id % greetings.length], 16);
+  svg.centered(greetings[c.id % greetings.length], 16);
   svg.y += 4;
   svg.centered(o.thanks || t.thanks, 19, 600);
   if (o.show_qr && o.web_url) await qr(svg, `${o.web_url}/#/shots/${c.id}`);

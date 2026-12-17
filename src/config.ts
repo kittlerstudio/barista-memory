@@ -66,13 +66,8 @@ export const config = {
    * table: that table travels with every export of the archive.
    */
   anthropicApiKey: process.env.GAGGIMATE_ANTHROPIC_KEY ?? process.env.ANTHROPIC_API_KEY ?? "",
-  /** Claude model the in-app assistant uses. */
+  /** Claude model the assistant and the receipt captions use. */
   assistantModel: process.env.GAGGIMATE_ASSISTANT_MODEL ?? "claude-opus-5",
-  /**
-   * Claude model that writes the receipt's closing line. A small, quick one:
-   * it is one short call per coffee, and a print may wait for it.
-   */
-  captionModel: process.env.GAGGIMATE_CAPTION_MODEL ?? "claude-haiku-5-5",
   /** Reasoning effort for chat turns; captions always run at "low". */
   assistantEffort: effortOf(process.env.GAGGIMATE_ASSISTANT_EFFORT),
 } as const;

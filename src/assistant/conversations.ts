@@ -161,7 +161,6 @@ const PRICE_PER_MTOK: Array<{ prefix: string; input: number; output: number }> =
   { prefix: "claude-opus-4", input: 5, output: 25 },
   { prefix: "claude-sonnet-5", input: 2, output: 10 },
   { prefix: "claude-sonnet-4", input: 3, output: 15 },
-  { prefix: "claude-haiku-5-5", input: 0.1, output: 0.5 },
   { prefix: "claude-haiku-4-5", input: 1, output: 5 },
   { prefix: "claude-fable-5", input: 10, output: 50 },
 ];

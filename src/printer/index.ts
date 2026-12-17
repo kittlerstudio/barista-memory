@@ -3,7 +3,6 @@ import { config } from "../config.js";
 import { getSetting, setSetting } from "../settings.js";
 import { renderShotReceipt, renderTestReceipt, receiptOptions, type Receipt, type ReceiptOptions } from "../receipt.js";
 import type { Order } from "../priceList.js";
-import { getCaption } from "../captions.js";
 import { bluetoothAvailable, type FoundDevice } from "./bluez.js";
 import { packRows, DEFAULT_INTENSITY, type PrinterStatus } from "./mxw01.js";
 import { bluezDriver } from "./link.js";
@@ -110,18 +109,6 @@ async function printReceipt(db: DatabaseSync, receipt: Receipt): Promise<PrintRe
 }
 
 export async function printShot(db: DatabaseSync, shotId: number, order: Order | null = null): Promise<PrintResult> {
-  // The closing line from Claude, when it is wanted and the daemon has not
-  // written it yet: a print by hand can come before the archive pass that
-  // would have. Bounded, and a miss prints the built-in line.
-  if (receiptOptions(db).auto_caption && !getCaption(db, shotId)) {
-    // Imported here, not at the top: caption.ts reads the printer settings, so a static import is a cycle.
-    const { suggestCaption, PRINT_CAPTION_TIMEOUT_MS } = await import("../assistant/caption.js");
-    const { assistantEnabled } = await import("../assistant/chat.js");
-    if (assistantEnabled()) {
-      const result = await suggestCaption(db, shotId, { timeoutMs: PRINT_CAPTION_TIMEOUT_MS });
-      if (!result.ok) console.log(`no caption for shot ${shotId}: ${result.message}`);
-    }
-  }
   const receipt = await renderShotReceipt(db, shotId, printerSettings(db).lang, order);
   if (!receipt) return { ok: false, code: "NOT_FOUND", message: `No archived shot ${shotId}` };
   return printReceipt(db, receipt);

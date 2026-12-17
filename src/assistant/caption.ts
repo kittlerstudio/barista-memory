@@ -10,8 +10,6 @@ import { setCaption, CAPTION_MAX_CHARS, type Caption } from "../captions.js";
 import { CAPTION_PROMPT } from "./prompt.js";
 import { anthropicClient, assistantEnabled } from "./chat.js";
 import { recordUsage, usageOf } from "./conversations.js";
-import { currentStock } from "../coffeeStats.js";
-import { maintenanceStatus } from "../maintenance.js";
 
 /**
  * A receipt caption from the assistant: one call with the shot's facts in
@@ -25,13 +23,6 @@ export type CaptionResult = { ok: true; caption: Caption } | { ok: false; code: 
 /** How long the daemon waits for a caption before printing without one. */
 export const AUTO_CAPTION_TIMEOUT_MS = 20_000;
 
-/**
- * How long a print asked for by hand waits for a line the daemon has not
- * written yet (the button can be quicker than the archive pass). Someone is
- * standing at the printer, so it is short; past it the built-in line prints.
- */
-export const PRINT_CAPTION_TIMEOUT_MS = 8_000;
-
 /** Earlier shots of the same coffee the caption may compare with. */
 const PRIOR_SHOTS = 4;
 
@@ -40,22 +31,12 @@ function factsFor(db: DatabaseSync, shotId: number) {
   if (!loaded) return null;
   const c = loaded.context;
   const s = loaded.shot?.summary;
-  const when = new Date(c.started_at * 1000);
-  const local = (o: Intl.DateTimeFormatOptions) => when.toLocaleString("en-GB", o);
-  const phases = ((loaded.shot?.phases ?? []) as Array<{ name: string; duration_seconds: number }>)
-    .map((p) => ({ name: p.name, s: Math.round(p.duration_seconds * 10) / 10 }));
-  const stock = currentStock(db);
-  const todays = db.prepare("SELECT COUNT(*) AS n FROM shot_context WHERE started_at >= ? AND started_at <= ?")
-    .get(c.started_at - (when.getHours() * 3600 + when.getMinutes() * 60 + when.getSeconds()), c.started_at) as { n: number };
   const prior = c.coffee_id != null
     ? db.prepare("SELECT id, started_at, duration_ms, ratio, rating, grind_setting, dose_g FROM shot_context WHERE coffee_id = ? AND started_at < ? ORDER BY started_at DESC LIMIT ?").all(c.coffee_id, c.started_at, PRIOR_SHOTS)
     : [];
   return {
     shot_id: c.id,
-    when: when.toISOString(),
-    // The clock on the wall, not UTC: "a seven o'clock shot" is a fact worth a line.
-    local_time: local({ weekday: "long", hour: "2-digit", minute: "2-digit" }),
-    coffee_number_today: todays.n,
+    when: new Date(c.started_at * 1000).toISOString(),
     bean: c.bean, roaster: c.roaster, roast_date: c.roast_date,
     shots_of_this_coffee_before: prior.length,
     grind_setting: c.grind_setting, dose_g: c.dose_g,
@@ -64,18 +45,12 @@ function factsFor(db: DatabaseSync, shotId: number) {
     preinfusion_s: s?.extraction?.preinfusion_time_seconds ?? null,
     temperature_avg_c: s?.temperature?.average_celsius ?? null,
     peak_pressure_bar: s?.pressure?.max_bar ?? null,
-    average_flow_ml_s: s?.flow?.average_flow_rate_ml_s ?? null,
-    first_drip_s: s?.flow?.time_to_first_drip_seconds ?? null,
-    profile: loaded.shot?.metadata?.profile_name ?? null,
-    phases,
     machine_settledness_pct: c.machine_settledness,
     rating: c.rating, taste_note: c.taste_note,
     era: eraOf(db, c.started_at)?.title ?? null,
     verdict: verdictFor(db, c),
     analysis_flags: getAnalysis(db, c.id)?.flags ?? [],
     previous_shots_same_coffee: prior,
-    bag_left_g: stock?.coffee_id === c.coffee_id ? stock?.remaining_g ?? null : null,
-    maintenance_overdue: maintenanceStatus(db).filter((m) => m.enabled && m.state === "due").map((m) => m.key),
   };
 }
 
@@ -87,7 +62,7 @@ export async function suggestCaption(db: DatabaseSync, shotId: number, options: 
   try {
     const response = await anthropicClient().messages.create(
       {
-        model: config.captionModel,
+        model: config.assistantModel,
         max_tokens: 1024,
         system: [{ type: "text", text: CAPTION_PROMPT }],
         messages: [{ role: "user", content: `Language: ${lang}.\nFacts:\n${JSON.stringify(facts)}` }],
@@ -101,7 +76,7 @@ export async function suggestCaption(db: DatabaseSync, shotId: number, options: 
       },
       { timeout: options.timeoutMs ?? AUTO_CAPTION_TIMEOUT_MS, maxRetries: 0 }
     );
-    recordUsage(db, null, "caption", config.captionModel, usageOf(response.usage));
+    recordUsage(db, null, "caption", config.assistantModel, usageOf(response.usage));
     if (response.stop_reason === "refusal") return { ok: false, code: "REFUSED", message: response.stop_details?.explanation ?? "The model declined" };
     const text = response.content.filter((b): b is Anthropic.TextBlock => b.type === "text").map((b) => b.text).join("");
     let caption: string;
