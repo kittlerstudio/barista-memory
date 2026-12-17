@@ -26,11 +26,12 @@ function printerReachNote(printer) {
 
 export async function renderSettings(view) {
   const load = async () => {
-    const [printer, latest, stock, assistant] = await Promise.all([
+    const [printer, latest, stock, assistant, prices] = await Promise.all([
       api.printer().catch(() => null),
       api.shots({ limit: 1 }).catch(() => ({ shots: [] })),
       api.preferences().catch(() => null),
       api.assistantUsage().catch(() => ({ enabled: false })),
+      api.priceList().catch(() => null),
     ]);
     const ps = printer?.settings;
     const rc = ps?.receipt;
@@ -75,9 +76,23 @@ export async function renderSettings(view) {
               <label class="row"><input type="checkbox" id="rc-chart" ${rc.show_chart ? "checked" : ""}> ${t("receipt.show_chart")}</label>
               <label class="row"><input type="checkbox" id="rc-qr" ${rc.show_qr ? "checked" : ""}> ${t("receipt.show_qr")}</label>
             </div>
+            <div class="row">
+              <label class="row"><input type="checkbox" id="rc-flags" ${rc.show_flags ? "checked" : ""}> ${t("receipt.show_flags")}</label>
+              <label class="row"><input type="checkbox" id="rc-advice" ${rc.show_advice ? "checked" : ""}> ${t("receipt.show_advice")}</label>
+              <label class="row"><input type="checkbox" id="rc-maintenance" ${rc.show_maintenance ? "checked" : ""}> ${t("receipt.show_maintenance")}</label>
+            </div>
             ${assistant.enabled ? `<label class="row"><input type="checkbox" id="rc-auto-caption" ${rc.auto_caption ? "checked" : ""}> ${t("receipt.auto_caption")}</label>
             <p class="faint small">${t("receipt.auto_caption_hint")}</p>` : ""}
             <div class="row"><button class="btn primary sm" id="rc-save">${t("printer.save")}</button></div>
+          </div>
+        </section>` : ""}
+        ${prices ? `<section class="card">
+          <div class="card-head"><h2>${t("prices.title")}</h2></div>
+          <div class="form">
+            <div class="field"><label>${t("prices.currency")}</label><input id="pl-currency" value="${escapeAttr(prices.currency)}" maxlength="6" style="max-width:8em"></div>
+            <div class="field"><label>${t("prices.items")}</label><textarea id="pl-items" rows="8" placeholder="Cappuccino 75">${escapeAttr(prices.items.map((i) => `${i.name} ${String(i.price).replace(".", ",")}`).join("\n"))}</textarea></div>
+            <p class="faint small">${t("prices.hint")}</p>
+            <div class="row"><button class="btn primary sm" id="pl-save">${t("printer.save")}</button></div>
           </div>
         </section>` : ""}
         </div>
@@ -200,8 +215,24 @@ export async function renderSettings(view) {
           web_url: view.querySelector("#rc-url").value,
           show_chart: view.querySelector("#rc-chart").checked,
           show_qr: view.querySelector("#rc-qr").checked,
+          show_flags: view.querySelector("#rc-flags").checked,
+          show_advice: view.querySelector("#rc-advice").checked,
+          show_maintenance: view.querySelector("#rc-maintenance").checked,
           ...(view.querySelector("#rc-auto-caption") ? { auto_caption: view.querySelector("#rc-auto-caption").checked } : {}),
         });
+        toast(t("printer.saved")); load();
+      } catch (err) { toast(String(err.message), "bad"); }
+    });
+    // One drink per line, its price last: "Flat white 85" or "Flat white 85,50".
+    view.querySelector("#pl-save")?.addEventListener("click", async () => {
+      const items = [];
+      for (const line of view.querySelector("#pl-items").value.split("\n").map((l) => l.trim()).filter(Boolean)) {
+        const m = line.match(/^(.*\S)\s+(\d+(?:[.,]\d{1,2})?)$/);
+        if (!m) return toast(t("prices.bad_line", { line }), "bad");
+        items.push({ name: m[1], price: Number(m[2].replace(",", ".")) });
+      }
+      try {
+        await api.updatePriceList({ currency: view.querySelector("#pl-currency").value, items });
         toast(t("printer.saved")); load();
       } catch (err) { toast(String(err.message), "bad"); }
     });

@@ -321,7 +321,9 @@ after a tool call. The API key lives only in the environment
 with structured output and its own timeout (`AUTO_CAPTION_TIMEOUT_MS`); the
 daemon logs a miss and prints without. Auto-captions are off by default —
 the user asked for no machine-written text on receipts before the chat
-existed (2026-09-22); they turned it into an opt-in on 2026-09-25.
+existed (2026-09-22); they turned it into an opt-in on 2026-09-25. A
+Haiku-written closing line in place of the canned greeting was tried and
+dropped on 2026-12-17: the user does not want receipts to depend on the API.
 
 **The web UI and the MCP share every code path.** `src/web/server.ts` is a
 thin JSON translation of `shots.ts`, `profiles.ts`, `stats.ts`, `events.ts`,

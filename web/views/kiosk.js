@@ -1,4 +1,4 @@
-import { t, tn } from "../lib/i18n.js";
+import { t, tn, locale } from "../lib/i18n.js";
 import { api } from "../lib/api.js";
 import { fmt, toast } from "../lib/fmt.js";
 import { usage, tone } from "../lib/maintenance.js";
@@ -57,6 +57,8 @@ const LINK_RANGES = ["1h", "24h", "7d"];
 const GRADE_TONE = { stable: "ok", unstable: "warn", silent: "bad", nodata: "" };
 /** Coffees on one page of the picker: two columns of three, what fits without scrolling. */
 const PICK_PAGE = 6;
+/** Drinks on one page of the order: four columns of two. */
+const ORDER_PAGE = 8;
 
 const PLUS = `<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><path d="M7.5 24.5H40.5M24 8V41"/></svg>`;
 const MINUS = `<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><path d="M7.5 24.5H40.5"/></svg>`;
@@ -106,6 +108,47 @@ function pickCard() {
       </div>
       <div class="kiosk-pick-list" data-pick="list"></div>
     </section>`;
+}
+
+/**
+ * "What was it?" before a print: the price list's drinks, a tap adds one,
+ * the corner minus takes one away. Laid out like the coffee picker, over
+ * everything, paged rather than scrolled.
+ */
+function orderCard() {
+  return `
+    <section class="card kiosk-pick-card kiosk-order-card">
+      <div class="card-head">
+        <h2>${t("kiosk.order.title")}</h2>
+        <div class="pager">
+          <button type="button" class="btn" data-order-act="prev" aria-label="${t("kiosk.pick.prev")}">‹</button>
+          <span class="num" data-order="page"></span>
+          <button type="button" class="btn" data-order-act="next" aria-label="${t("kiosk.pick.next")}">›</button>
+        </div>
+        <button type="button" class="btn" data-order-act="cancel">${t("kiosk.calib.cancel")}</button>
+      </div>
+      <div class="kiosk-order-list" data-order="list"></div>
+      <div class="actions">
+        <button type="button" class="btn" data-order-act="simple">${t("kiosk.order.simple")}</button>
+        <button type="button" class="btn primary" data-order-act="print"></button>
+      </div>
+    </section>`;
+}
+
+const money = (v, currency) => {
+  const n = Number(v).toLocaleString(locale(), { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 });
+  return currency ? `${n} ${currency}` : n;
+};
+
+function orderTile(item, index, count, currency) {
+  return `
+    <div class="kiosk-order-tile ${count ? "on" : ""}">
+      <button type="button" class="add" data-order-add="${index}">
+        <b>${esc(item.name)}</b>
+        <span class="price num">${money(item.price, currency)}</span>
+      </button>
+      ${count ? `<span class="count num">${count}×</span><button type="button" class="dec" data-order-dec="${index}" aria-label="−">${MINUS}</button>` : ""}
+    </div>`;
 }
 
 /** One coffee in the picker: where it was left, the grind and dose a switch to it restores. */
@@ -276,6 +319,7 @@ export async function renderKiosk(view) {
       </div></div>
       <div class="kiosk-calib">${calibrationCard()}</div>
       <div class="kiosk-pick">${pickCard()}</div>
+      <div class="kiosk-pick kiosk-order">${orderCard()}</div>
     </div>`;
   const frame = view.querySelector(".kiosk-frame");
   const track = view.querySelector(".kiosk-track");
@@ -448,6 +492,7 @@ export async function renderKiosk(view) {
     // A coffee pulled mid-weighing ends the weighing: the scale is the cup's now.
     closeCalib();
     closePick();
+    closeOrder();
     // A grind pressed just before the pull is saved now, not left under the layer.
     if (saveTimer) { clearTimeout(saveTimer); saveGrind(); }
     if (start?.dragging) { track.classList.remove("dragging"); place(); }
@@ -493,19 +538,74 @@ export async function renderKiosk(view) {
   };
 
   let printing = false;
-  const printSummary = async () => {
+  /** `lines`: [{ name, qty }] for a receipt with the drinks and a total; none for the plain one. */
+  const printSummary = async (lines = null) => {
     const id = summary?.shotId;
     if (id == null || printing) return;
     printing = true;
     paintSummary();
     try {
-      const r = await api.printShot(id);
+      const r = await api.printShot(id, lines);
       toast(r.completed ? t("printer.printed") : t("printer.printed_unconfirmed"));
     } catch (err) {
       toast(t("printer.failed") + " " + err.message, "bad");
     }
     printing = false;
     if (summary) paintSummary();
+  };
+
+  // ---- what the coffee was, for the bill on the receipt ----------------------
+  // The list as api/kiosk last gave it; the server prices the order again
+  // against its own list, so a stale page cannot print an old price.
+  const orderLayer = view.querySelector(".kiosk-order");
+  const orderCell = (key) => orderLayer.querySelector(`[data-order="${key}"]`);
+  const orderAct = (key) => orderLayer.querySelector(`[data-order-act="${key}"]`);
+  /** null while closed; else the list on show and a count per drink. */
+  let order = null;
+  const paintOrder = () => {
+    const { items, currency } = order.list;
+    const pages = Math.max(1, Math.ceil(items.length / ORDER_PAGE));
+    order.page = Math.min(order.page, pages - 1);
+    const from = order.page * ORDER_PAGE;
+    orderCell("list").innerHTML = items.slice(from, from + ORDER_PAGE).map((item, i) => orderTile(item, from + i, order.counts[from + i], currency)).join("");
+    orderCell("page").textContent = `${order.page + 1} / ${pages}`;
+    orderLayer.querySelector(".pager").hidden = pages < 2;
+    orderAct("prev").disabled = order.page === 0;
+    orderAct("next").disabled = order.page >= pages - 1;
+    const total = items.reduce((sum, item, i) => sum + item.price * order.counts[i], 0);
+    const any = order.counts.some((n) => n > 0);
+    orderAct("print").disabled = !any;
+    orderAct("print").textContent = any ? `${t("kiosk.summary.print")} · ${money(Math.round(total * 100) / 100, currency)}` : t("kiosk.order.pick");
+  };
+  /** The print button: straight to the printer without a price list, else the drinks first. */
+  const startPrint = () => {
+    if (summary?.shotId == null || printing) return;
+    const list = latest.prices;
+    if (!list?.items?.length) return printSummary();
+    order = { list, counts: list.items.map(() => 0), page: 0 };
+    paintOrder();
+    orderLayer.classList.add("show");
+  };
+  const closeOrder = () => {
+    order = null;
+    orderLayer.classList.remove("show");
+  };
+  const onOrderAction = (key) => {
+    if (!order) return;
+    if (key === "cancel") return closeOrder();
+    if (key === "simple") { closeOrder(); return printSummary(); }
+    if (key === "print") {
+      const lines = order.list.items.map((item, i) => ({ name: item.name, qty: order.counts[i] })).filter((l) => l.qty > 0);
+      closeOrder();
+      return printSummary(lines);
+    }
+    order.page += key === "next" ? 1 : -1;
+    paintOrder();
+  };
+  const stepOrder = (index, by) => {
+    if (!order || order.counts[index] == null) return;
+    order.counts[index] = Math.max(0, Math.min(20, order.counts[index] + by));
+    paintOrder();
   };
 
   // The live figures are the scale's raw reading; once ingest has the shot,
@@ -568,6 +668,7 @@ export async function renderKiosk(view) {
   /** Back to the screens; `seen` marks the run's summary as sent away for good. */
   const dismiss = (seen = true) => {
     clearTimers();
+    closeOrder();
     if (seen) dismissedKey = runKey;
     mode = "normal";
     layer.classList.remove("show");
@@ -760,9 +861,10 @@ export async function renderKiosk(view) {
     // Over the live layer a touch moves nothing: it is locked while the
     // coffee runs, and on the summary any touch is the way back.
     start = {
-      x: p.clientX, y: p.clientY, dragging: false, layer: mode !== "normal" || calib != null || pick != null, mode,
+      x: p.clientX, y: p.clientY, dragging: false, layer: mode !== "normal" || calib != null || pick != null || order != null, mode,
       // The print button is the one place on the summary a touch does not send it away.
       onPrint: Boolean(e.target.closest?.("[data-sum-print]")),
+      onOrder: order != null,
     };
   };
   const onMove = (e) => {
@@ -785,7 +887,8 @@ export async function renderKiosk(view) {
     if (start.layer) {
       // Only a touch that began on the summary: a finger resting on the live
       // screen as the summary slides in must not send it away.
-      if (mode === "summary" && start.mode === "summary" && !start.onPrint) {
+      // Nor does a touch while the drinks are open over it, or one that opened them.
+      if (mode === "summary" && start.mode === "summary" && !start.onPrint && !start.onOrder && order == null) {
         dismiss();
         // The click that follows would land on whatever the layer uncovered.
         swallowClick = true;
@@ -811,7 +914,14 @@ export async function renderKiosk(view) {
     if (swallowClick) { swallowClick = false; e.preventDefault(); e.stopPropagation(); }
   };
   const onClick = (e) => {
-    if (e.target.closest("[data-sum-print]")) return printSummary();
+    const orderBtn = e.target.closest("[data-order-act]");
+    if (orderBtn) return onOrderAction(orderBtn.dataset.orderAct);
+    const dec = e.target.closest("[data-order-dec]");
+    if (dec) return stepOrder(Number(dec.dataset.orderDec), -1);
+    const add = e.target.closest("[data-order-add]");
+    if (add) return stepOrder(Number(add.dataset.orderAdd), 1);
+    if (order) return;
+    if (e.target.closest("[data-sum-print]")) return startPrint();
     const act = e.target.closest("[data-calib-act]");
     if (act) return onCalibAction(act.dataset.calibAct);
     if (calib) return;

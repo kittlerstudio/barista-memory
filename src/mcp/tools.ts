@@ -7,6 +7,7 @@ import { currentSetup, type ShotContextRow } from "../db/db.js";
 import { listProfiles, getProfile, fetchRawSettings } from "../device/client.js";
 import { liveStatus } from "../liveStatus.js";
 import { printShot, printerStatus } from "../printer/index.js";
+import { priceOrder } from "../priceList.js";
 import { loadArchivedShot } from "../shots.js";
 import { saveProfileMerged, planProfileSave, type ProfileSpec, selectProfileOnMachine } from "../profiles.js";
 import { recordEvent, listEvents, eraOf, EVENT_KINDS } from "../events.js";
@@ -369,8 +370,19 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "print_receipt",
-    description: "Print a receipt for a shot on the Bluetooth thermal printer (facts, curve, rating). Defaults to the latest coffee.",
-    inputSchema: { type: "object", properties: { shot_id: { type: "number" } } },
+    description:
+      "Print a receipt for a shot on the Bluetooth thermal printer (facts, curve, rating). Defaults to the latest coffee. " +
+      "An optional order lists drinks from the price list with counts; the receipt then shows them priced, with a total.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        shot_id: { type: "number" },
+        order: {
+          type: "array",
+          items: { type: "object", properties: { name: { type: "string" }, qty: { type: "number" } }, required: ["name"] },
+        },
+      },
+    },
   },
   {
     name: "printer_status",
@@ -742,7 +754,13 @@ export async function callTool(db: DatabaseSync, name: string, args: ToolArgs): 
       case "print_receipt": {
         const id = args?.shot_id != null ? Number(args.shot_id) : (db.prepare("SELECT id FROM shot_context ORDER BY started_at DESC LIMIT 1").get() as { id: number } | undefined)?.id;
         if (id == null) return fail("No shot to print", "NO_SHOT");
-        const result = await printShot(db, id);
+        let order;
+        try {
+          order = priceOrder(db, args?.order ?? null);
+        } catch (error) {
+          return fail(error instanceof Error ? error.message : String(error), "BAD_ORDER");
+        }
+        const result = await printShot(db, id, order);
         return result.ok ? ok({ shot_id: id, ...result }) : fail(result.message, result.code);
       }
 
