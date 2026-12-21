@@ -153,7 +153,10 @@ function refillForm(c, refill) {
   // The local date: toISOString() would still say yesterday after midnight.
   const now = new Date();
   const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-  const last = refill.last;
+  const { last } = refill;
+  const undo = last?.undoable ? `<button class="btn sm ghost" type="button" id="refill-undo">${t("refill.undo")}</button>` : "";
+  const lastText = last ? t("refill.last", { date: fmt.dateTime(last.added_at), g: last.added_g }) : "";
+  const lastLine = last ? `<div class="row" style="margin-top:6px;gap:10px"><span class="faint small num">${lastText}</span>${undo}</div>` : "";
   return `<form id="refill-form" style="margin-bottom:16px">
       <p style="margin:0 0 8px"><b>${t("refill.title")}</b></p>
       <div class="row" style="align-items:flex-end;gap:12px;flex-wrap:wrap">
@@ -162,8 +165,15 @@ function refillForm(c, refill) {
         <button class="btn primary" type="submit">${t("refill.save")}</button>
       </div>
       <p class="small muted num" id="refill-preview" style="margin-top:8px"></p>
-      ${last ? `<div class="row" style="margin-top:6px;gap:10px"><span class="faint small num">${t("refill.last", { date: fmt.dateTime(last.added_at), g: last.added_g })}</span>${last.undoable ? `<button class="btn sm ghost" type="button" id="refill-undo">${t("refill.undo")}</button>` : ""}</div>` : ""}
+      ${lastLine}
     </form>`;
+}
+
+/** The refusals the form can explain in the user's language; the rest as the server put them. */
+function refillErrorText(message) {
+  if (message.includes("already has the roast date")) return t("refill.date_used");
+  if (message.includes("Only the latest refill")) return t("refill.undo_closed");
+  return message;
 }
 
 function bindRefill(view, c, refill, rerender) {
@@ -193,18 +203,19 @@ function bindRefill(view, c, refill, rerender) {
     try {
       result = await request();
     } catch (err) {
-      const known = /already has the roast date/.test(err.message) ? "refill.date_used" : /Only the latest refill/.test(err.message) ? "refill.undo_closed" : null;
-      toast(known ? t(known) : err.message, "bad");
+      toast(refillErrorText(err.message), "bad");
       busy(false);
       return;
     }
     toast(done(result.refill?.remaining_g));
-    rerender();
+    // The refill is saved by now; a page that fails to reload says so instead
+    // of inviting a second one with stale numbers.
+    try { await rerender(); } catch (err) { toast(err.message, "bad"); }
   };
-  f.onsubmit = (e) => {
+  f.onsubmit = async (e) => {
     e.preventDefault();
     if (f.querySelector("[type=submit]").disabled) return;
-    send(() => api.refillCoffee(c.id, { added_g: Number(f.added.value), roast_date: f.roast_date.value || null }), (left) => t("refill.saved", { g: left }));
+    await send(() => api.refillCoffee(c.id, { added_g: Number(f.added.value), roast_date: f.roast_date.value || null }), (left) => t("refill.saved", { g: left }));
   };
   if (undo) undo.onclick = () => send(() => api.undoRefill(c.id, refill.last.id), (left) => (left != null ? t("refill.undone", { g: left }) : t("refill.undone_unknown")));
 }
