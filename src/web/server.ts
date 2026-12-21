@@ -26,7 +26,8 @@ import { listConversations, getConversation, createConversation, deleteConversat
 import { setCaption, CAPTION_MAX_CHARS } from "../captions.js";
 import { grindScale, grinderPreferences } from "../grinder.js";
 import { recordSetup, updateSetup } from "../setups.js";
-import { listCoffees, coffeeSummary, createCoffee, updateCoffee } from "../coffees.js";
+import { RefillError, refillCoffee, refillState, undoRefill } from "../stockRefill.js";
+import { listCoffees, coffeeSummary, createCoffee, getCoffee, updateCoffee } from "../coffees.js";
 import { agingPoints, bags, calibrateStock, currentStock, stockWarnG } from "../coffeeStats.js";
 import { suggestFor, verdictFor } from "../dialin.js";
 import { getAnalysis, analysesFor } from "../anomaly.js";
@@ -569,7 +570,39 @@ route("GET", "/api/coffees/:id", async (_req, res, p) => {
     setups: db.prepare("SELECT * FROM setups WHERE coffee_id = ? ORDER BY valid_from DESC, id DESC").all(coffee.id),
     aging: agingPoints(db, coffee.id),
     bags: bags(db, coffee),
+    refill: refillState(db, coffee),
   });
+});
+
+function refillError(res: ServerResponse, error: unknown): void {
+  if (!(error instanceof RefillError)) throw error;
+  json(res, error.status, { error: error.code, message: error.message });
+}
+
+/** The coffee's stock after a refill or its undo. */
+function refilled(id: number) {
+  const coffee = getCoffee(db, id)!;
+  return { bags: bags(db, coffee), refill: refillState(db, coffee) };
+}
+
+// More of the same coffee poured in before it ran out: added to what is left.
+route("POST", "/api/coffees/:id/refill", async (req, res, p) => {
+  const body = await readJson(req);
+  try {
+    refillCoffee(db, Number(p.id), body);
+    json(res, 200, refilled(Number(p.id)));
+  } catch (error) {
+    refillError(res, error);
+  }
+});
+
+route("DELETE", "/api/coffees/:id/refill/:refillId", async (_req, res, p) => {
+  try {
+    undoRefill(db, Number(p.id), Number(p.refillId));
+    json(res, 200, refilled(Number(p.id)));
+  } catch (error) {
+    refillError(res, error);
+  }
 });
 
 route("GET", "/api/coffees/:id/suggestion", async (_req, res, p) => {

@@ -196,6 +196,19 @@ export function openDatabase(path: string): DatabaseSync {
   return db;
 }
 
+/** All of `work`'s writes or none. Not nestable. */
+export function transaction<T>(db: DatabaseSync, work: () => T): T {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = work();
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
 export interface SetupRow {
   id: number;
   valid_from: number;

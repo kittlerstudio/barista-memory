@@ -158,7 +158,8 @@ const SUMMARY_SQL = `
          ROUND(AVG(s.rating), 2) AS avg_rating,
          ROUND(AVG(s.ratio), 2) AS avg_ratio,
          ROUND(AVG(s.duration_ms) / 1000.0, 1) AS avg_seconds,
-         (SELECT COUNT(DISTINCT roast_date) FROM setups su WHERE su.coffee_id = c.id AND su.roast_date IS NOT NULL) AS bags,
+         (SELECT COUNT(*) FROM (SELECT roast_date FROM setups su WHERE su.coffee_id = c.id AND su.roast_date IS NOT NULL
+           UNION SELECT roast_date FROM stock_refills r WHERE r.coffee_id = c.id AND r.roast_date IS NOT NULL)) AS bags,
          -- The same period lastSetupForCoffee() picks, so the list shows what "use" will restore.
          (SELECT grind_setting FROM setups su WHERE su.coffee_id = c.id AND su.valid_from <= unixepoch()
            ORDER BY su.valid_from DESC, su.id DESC LIMIT 1) AS last_grind,
