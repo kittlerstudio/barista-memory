@@ -139,7 +139,9 @@ Each coffee is a row of its own (name and roaster as identity, with origin,
 process, roast level, bag weight and the targets the dial-in aims for), and
 a grind period points at one. The coffee page shows how it ages (days since
 roast against time and ratio, per grind), how much of the bag is left and
-when it runs out, and where to start it next time; every shot gets a
+when it runs out, and where to start it next time; more of the same coffee
+poured in before it ran out is added to what is left there (with a new roast
+date if it has one), and the last refill can be undone; every shot gets a
 rule-based verdict against the coffee's targets (finer, coarser, stop
 earlier) on the Now page, in its facts and on the receipt. The curve itself
 is checked for channeling, a choked puck, low pressure and an unstable

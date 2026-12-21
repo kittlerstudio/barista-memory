@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { currentSetup, type SetupRow } from "./db/db.js";
+import { currentSetup, transaction, type SetupRow } from "./db/db.js";
 import { getCoffee, findOrCreateCoffee } from "./coffees.js";
 
 export interface SetupChange {
@@ -36,6 +36,24 @@ export function lastSetupForCoffee(db: DatabaseSync, coffeeId: number, at: numbe
       .prepare("SELECT * FROM setups WHERE coffee_id = ? AND valid_from <= ? ORDER BY valid_from DESC, id DESC LIMIT 1")
       .get(coffeeId, at) as unknown as SetupRow | undefined) ?? null
   );
+}
+
+/**
+ * The roast date of the coffee's latest bag at `at`: that of its last period,
+ * unless a refill made while the coffee was not in use brought a newer one,
+ * which no period carries yet.
+ */
+export function latestRoastDate(db: DatabaseSync, coffeeId: number, at: number): string | null {
+  const last = lastSetupForCoffee(db, coffeeId, at);
+  if (currentSetup(db)?.id === last?.id) return last?.roast_date ?? null;
+  const waiting = db
+    .prepare(
+      `SELECT roast_date FROM stock_refills
+       WHERE coffee_id = ? AND roast_date IS NOT from_roast_date AND setup_id IS NULL AND added_at BETWEEN ? AND ?
+       ORDER BY added_at DESC, id DESC LIMIT 1`
+    )
+    .get(coffeeId, last?.valid_from ?? 0, at) as { roast_date: string | null } | undefined;
+  return waiting ? waiting.roast_date : last?.roast_date ?? null;
 }
 
 /**
@@ -101,7 +119,8 @@ export function recordSetup(db: DatabaseSync, change: SetupChange): SetupRow {
   if (merged.coffee_id != null && merged.coffee_id !== (previous?.coffee_id ?? null)) {
     const last = lastSetupForCoffee(db, merged.coffee_id as number, validFrom);
     if (last) {
-      for (const field of PER_COFFEE) if (!(field in change)) merged[field] = last[field];
+      const left = { ...last, roast_date: latestRoastDate(db, last.coffee_id!, validFrom) };
+      for (const field of PER_COFFEE) if (!(field in change)) merged[field] = left[field];
     }
   }
 
@@ -114,7 +133,7 @@ export function recordSetup(db: DatabaseSync, change: SetupChange): SetupRow {
     if (unchanged) return previous;
   }
 
-  db.prepare(
+  const insert = () => db.prepare(
     `INSERT INTO setups (valid_from, coffee_id, bean, roaster, roast_date, grind_setting, dose_g, basket, note, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
@@ -129,8 +148,36 @@ export function recordSetup(db: DatabaseSync, change: SetupChange): SetupRow {
     change.note ?? null,
     now
   );
+  const newest = () => db.prepare("SELECT * FROM setups ORDER BY id DESC LIMIT 1").get() as unknown as SetupRow;
 
-  return db.prepare("SELECT * FROM setups ORDER BY id DESC LIMIT 1").get() as unknown as SetupRow;
+  // A switch recorded late: a refill made since, while the archive still had
+  // another coffee in use, brought a roast date this period is too early for.
+  // It gets the period it would have opened had the switch been recorded.
+  const missed =
+    merged.coffee_id != null && merged.coffee_id !== (previous?.coffee_id ?? null) && !("roast_date" in change)
+      ? (db
+          .prepare(
+            `SELECT id, roast_date, added_at FROM stock_refills
+             WHERE coffee_id = ? AND roast_date IS NOT from_roast_date AND setup_id IS NULL AND added_at > ? AND added_at <= ?
+             ORDER BY added_at, id`
+          )
+          .all(merged.coffee_id as number, validFrom, now) as Array<{ id: number; roast_date: string; added_at: number }>)
+      : [];
+  if (missed.length === 0) {
+    insert();
+    return newest();
+  }
+  return transaction(db, () => {
+    insert();
+    const opened = newest();
+    // Another period since then is in force: this one only fills in history.
+    if (currentSetup(db)?.id !== opened.id) return opened;
+    for (const refill of missed) {
+      const { id } = recordSetup(db, { roast_date: refill.roast_date, valid_from: refill.added_at });
+      db.prepare("UPDATE stock_refills SET setup_id = ? WHERE id = ?").run(id, refill.id);
+    }
+    return newest();
+  });
 }
 
 /** Move an existing setup's start, for correcting when a change really happened. */
@@ -174,6 +221,25 @@ export function updateSetup(db: DatabaseSync, setupId: number, change: SetupChan
   }
   if (assignments.length === 0) return existing;
 
-  db.prepare(`UPDATE setups SET ${assignments.join(", ")} WHERE id = ?`).run(...values, setupId);
-  return db.prepare("SELECT * FROM setups WHERE id = ?").get(setupId) as unknown as SetupRow;
+  return transaction(db, () => {
+    db.prepare(`UPDATE setups SET ${assignments.join(", ")} WHERE id = ?`).run(...values, setupId);
+    const updated = db.prepare("SELECT * FROM setups WHERE id = ?").get(setupId) as unknown as SetupRow;
+    carryStock(db, existing, updated);
+    return updated;
+  });
+}
+
+/**
+ * Weighings and refills name a bag by coffee and roast date. When a corrected
+ * date leaves no period on the old one, the bag was that one all along, and
+ * its stock events follow it; otherwise they would point at a bag that no
+ * longer exists and the stock would jump back to the nominal weight.
+ */
+function carryStock(db: DatabaseSync, before: SetupRow, after: SetupRow): void {
+  if (before.coffee_id == null || before.coffee_id !== after.coffee_id || before.roast_date === after.roast_date) return;
+  const { coffee_id: coffee, roast_date: from } = before;
+  if (db.prepare("SELECT 1 FROM setups WHERE coffee_id = ? AND roast_date IS ? LIMIT 1").get(coffee, from)) return;
+  for (const [table, column] of [["stock_calibrations", "roast_date"], ["stock_refills", "roast_date"], ["stock_refills", "from_roast_date"]]) {
+    db.prepare(`UPDATE ${table} SET ${column} = ? WHERE coffee_id = ? AND ${column} IS ?`).run(after.roast_date, coffee, from);
+  }
 }

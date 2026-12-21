@@ -15,7 +15,7 @@ import { openDatabase } from "./db/db.js";
  */
 
 /** Tables whose rows travel; everything derived lives in views. */
-const TABLES = ["shots", "profile_snapshots", "shot_profiles", "setups", "shot_overrides", "tastings", "notes_sync", "machine_state", "events", "maintenance_types", "maintenance_log", "stock_calibrations", "settings", "shot_captions", "conversations", "conversation_messages", "assistant_usage"];
+const TABLES = ["shots", "profile_snapshots", "shot_profiles", "coffees", "setups", "shot_overrides", "tastings", "notes_sync", "machine_state", "events", "maintenance_types", "maintenance_log", "stock_calibrations", "stock_refills", "settings", "shot_captions", "conversations", "conversation_messages", "assistant_usage"];
 
 export function exportArchive(db: DatabaseSync): Uint8Array {
   const dir = mkdtempSync(join(tmpdir(), "barista-export-"));

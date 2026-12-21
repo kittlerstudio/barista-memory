@@ -148,6 +148,78 @@ async function submitCoffee(f, save) {
   }
 }
 
+/** More of the same coffee poured in before it ran out: grams on top of what is left. */
+function refillForm(c, refill) {
+  // The local date: toISOString() would still say yesterday after midnight.
+  const now = new Date();
+  const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const { last } = refill;
+  const undo = last?.undoable ? `<button class="btn sm ghost" type="button" id="refill-undo">${t("refill.undo")}</button>` : "";
+  const lastText = last ? t("refill.last", { date: fmt.dateTime(last.added_at), g: last.added_g }) : "";
+  const lastLine = last ? `<div class="row" style="margin-top:6px;gap:10px"><span class="faint small num">${lastText}</span>${undo}</div>` : "";
+  return `<form id="refill-form" style="margin-bottom:16px">
+      <p style="margin:0 0 8px"><b>${t("refill.title")}</b></p>
+      <div class="row" style="align-items:flex-end;gap:12px;flex-wrap:wrap">
+        <div class="field" style="margin:0"><label>${t("refill.added")}</label><input name="added" type="number" step="0.1" min="0.1" max="5000" required value="${c.bag_g || ""}" style="width:8em" autocomplete="off"></div>
+        <div class="field" style="margin:0"><label>${t("refill.roast_date")}</label><input name="roast_date" type="date" max="${today}"></div>
+        <button class="btn primary" type="submit">${t("refill.save")}</button>
+      </div>
+      <p class="small muted num" id="refill-preview" style="margin-top:8px"></p>
+      ${lastLine}
+    </form>`;
+}
+
+/** The refusals the form can explain in the user's language; the rest as the server put them. */
+function refillErrorText(message) {
+  if (message.includes("already has the roast date")) return t("refill.date_used");
+  if (message.includes("Only the latest refill")) return t("refill.undo_closed");
+  return message;
+}
+
+function bindRefill(view, c, refill, rerender) {
+  const f = view.querySelector("#refill-form");
+  if (!f) return;
+  const g = (n) => Math.round(n * 10) / 10;
+  const preview = view.querySelector("#refill-preview");
+  const paint = () => {
+    const added = Number(f.added.value);
+    const left = refill.remaining_g ?? 0;
+    const lines = [];
+    if (refill.remaining_g == null) lines.push(t("refill.unknown"));
+    if (added > 0) lines.push(t("refill.sum", { left, added: g(added), total: g(left + added) }));
+    else if (refill.remaining_g != null) lines.push(t("refill.left", { left }));
+    if (f.roast_date.value && f.roast_date.value !== refill.roast_date) lines.push(t("refill.new_date"));
+    preview.textContent = lines.join(" ");
+  };
+  f.oninput = paint;
+  paint();
+  const undo = view.querySelector("#refill-undo");
+  const busy = (on) => { for (const b of f.querySelectorAll("button")) b.disabled = on; };
+  // Both buttons are off while either request runs: a double click must not
+  // pour the bag in twice.
+  const send = async (request, done) => {
+    busy(true);
+    let result;
+    try {
+      result = await request();
+    } catch (err) {
+      toast(refillErrorText(err.message), "bad");
+      busy(false);
+      return;
+    }
+    toast(done(result.refill?.remaining_g));
+    // The refill is saved by now; a page that fails to reload says so instead
+    // of inviting a second one with stale numbers.
+    try { await rerender(); } catch (err) { toast(err.message, "bad"); }
+  };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    if (f.querySelector("[type=submit]").disabled) return;
+    await send(() => api.refillCoffee(c.id, { added_g: Number(f.added.value), roast_date: f.roast_date.value || null }), (left) => t("refill.saved", { g: left }));
+  };
+  if (undo) undo.onclick = () => send(() => api.undoRefill(c.id, refill.last.id), (left) => (left != null ? t("refill.undone", { g: left }) : t("refill.undone_unknown")));
+}
+
 async function renderList(view) {
   const { coffees } = await api.coffees(true);
   const active = coffees.filter((c) => !c.archived);
@@ -195,7 +267,7 @@ async function renderDetail(view, id) {
     view.innerHTML = `<div class="card" style="text-align:center;padding:48px 24px"><h1>${t("coffees.missing")}</h1><p style="margin-top:20px"><a class="btn" href="#/coffees">${t("coffees.title")}</a></p></div>`;
     return;
   }
-  const { coffee: c, shots, setups, aging, bags } = data;
+  const { coffee: c, shots, setups, aging, bags, refill } = data;
   const [{ suggestion: sug }, { coffees: all }] = await Promise.all([api.suggestion(id), api.coffees(true)]);
   const roasters = knownRoasters(all);
   const suggestionLine = sug.source === "none" ? "" : `<p class="small muted" style="margin:-4px 0 14px">${t("dialin.start", { grind: sug.grind_setting ?? "?", dose: sug.dose_g ?? "?" })} <span class="faint">${t("dialin.source." + sug.source, { coffee: sug.from_coffee ?? "" })}${sug.seconds != null ? ` · ${sug.seconds} s · ${fmt.ratio(sug.ratio)}${sug.rating != null ? " · ★ " + sug.rating : ""}` : ""}</span></p>`;
@@ -245,6 +317,7 @@ async function renderDetail(view, id) {
     </section>
     <section class="card">
       <div class="card-head"><h2>${t("coffees.bags")}</h2>${c.bag_g ? "" : `<span class="faint small">${t("coffees.bags_hint")}</span>`}</div>
+      ${refill && !c.archived ? refillForm(c, refill) : ""}
       ${bags.length ? `<table><thead><tr><th>${t("setup.roast_date")}</th><th class="r">${t("coffees.opened")}</th><th class="r">${t("coffees.shots")}</th><th class="r">${t("coffees.used")}</th><th class="r">${t("coffees.remaining")}</th><th class="r">${t("coffees.per_day")}</th><th class="r">${t("coffees.days_left")}</th></tr></thead><tbody>${bags.map(bagRow).join("")}</tbody></table>` : `<p class="empty">${t("coffees.no_periods")}</p>`}
     </section>
     <div class="cols">
@@ -290,6 +363,7 @@ async function renderDetail(view, id) {
     await api.updateCoffee(c.id, { archived: !c.archived });
     renderDetail(view, id);
   };
+  bindRefill(view, c, refill, () => renderDetail(view, id));
   // One field for both cases: on the coffee in use it adjusts the grind; on
   // any other it switches to the coffee, at the grind typed or, left as shown,
   // at the one it was last used with. A grind is a period's, so a coffee not

@@ -78,7 +78,13 @@ export async function renderSetup(view) {
     f.dose_g.oninput = () => (view.querySelector("#dv").textContent = f.dose_g.value);
     const newCoffee = view.querySelector("#new-coffee");
     // display, not the hidden attribute: .grid's display:grid would win over it.
-    f.coffee_id.onchange = () => { const isNew = f.coffee_id.value === "new"; newCoffee.style.display = isNew ? "" : "none"; if (isNew) f.bean.focus(); };
+    f.coffee_id.onchange = () => { const isNew = f.coffee_id.value === "new"; newCoffee.style.display = isNew ? "" : "none"; if (isNew) f.bean.focus();
+      // Another known coffee has its own roast date, restored by the server
+      // when none is sent; the one shown belongs to the coffee being left.
+      const other = f.coffee_id.value !== "" && !isNew && Number(f.coffee_id.value) !== cur?.coffee_id;
+      if (other && f.roast_date.value === (cur?.roast_date ?? "")) f.roast_date.value = "";
+      else if (!other && f.roast_date.value === "") f.roast_date.value = cur?.roast_date ?? "";
+    };
     f.onsubmit = async (e) => {
       e.preventDefault();
       const change = Object.fromEntries([...new FormData(f)].filter(([, v]) => v !== ""));

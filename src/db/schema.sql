@@ -106,6 +106,22 @@ CREATE TABLE IF NOT EXISTS stock_calibrations (
 );
 CREATE INDEX IF NOT EXISTS stock_calibrations_bag ON stock_calibrations (coffee_id, roast_date, measured_at);
 
+-- More of the same coffee poured in before the bag ran out. An event, not a
+-- new total: the stock is replayed from these, the weighings and the doses.
+-- With a new roast date the remainder moves from from_roast_date's bag to
+-- roast_date's; setup_id is the period opened for that, NULL when the coffee
+-- was not in use and the date waits for the next switch to it.
+CREATE TABLE IF NOT EXISTS stock_refills (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  coffee_id       INTEGER NOT NULL REFERENCES coffees(id),
+  roast_date      TEXT,
+  from_roast_date TEXT,
+  added_g         REAL NOT NULL,
+  added_at        INTEGER NOT NULL,
+  setup_id        INTEGER
+);
+CREATE INDEX IF NOT EXISTS stock_refills_coffee ON stock_refills (coffee_id, added_at);
+
 -- The brewing context, stored as intervals rather than per shot.
 --
 -- Beans, grind setting and dose change once every many shots, so a row here

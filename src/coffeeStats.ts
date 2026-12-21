@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { currentSetup } from "./db/db.js";
 import { getCoffee, type CoffeeRow } from "./coffees.js";
 import { getSetting } from "./settings.js";
+import { stockLedger } from "./stockRefill.js";
 
 /**
  * What the archive can say about a coffee over time: how it ages, and how
@@ -70,6 +71,11 @@ export function bags(db: DatabaseSync, coffee: CoffeeRow): Bag[] {
        FROM setups WHERE coffee_id = ? GROUP BY roast_date ORDER BY opened_at DESC`
     )
     .all(coffee.id) as Array<{ roast_date: string | null; opened_at: number }>;
+  const ledger = stockLedger(db, coffee);
+  // A coffee refilled while not in use has its new bag in no period yet.
+  for (const r of ledger.refills) {
+    if (!groups.some((g) => g.roast_date === r.roast_date)) groups.unshift({ roast_date: r.roast_date, opened_at: r.added_at });
+  }
   const usage = db.prepare(
     `SELECT COUNT(*) AS shots, SUM(dose_g) AS used_g, MAX(started_at) AS last_at
      FROM shot_context WHERE coffee_id = ? AND roast_date IS ?`
@@ -78,18 +84,12 @@ export function bags(db: DatabaseSync, coffee: CoffeeRow): Bag[] {
     `SELECT measured_g, measured_at FROM stock_calibrations
      WHERE coffee_id = ? AND roast_date IS ? ORDER BY measured_at DESC, id DESC LIMIT 1`
   );
-  const usedSince = db.prepare(
-    `SELECT SUM(dose_g) AS g FROM shot_context WHERE coffee_id = ? AND roast_date IS ? AND started_at > ?`
-  );
   const rows = groups.map((g) => {
     const u = usage.get(coffee.id, g.roast_date) as { shots: number; used_g: number | null; last_at: number | null };
     const used = u.shots > 0 ? u.used_g : 0;
-    // A weighing replaces the arithmetic up to it: only the doses after it
-    // still count, and it needs no bag weight at all.
     const cal = calibration.get(coffee.id, g.roast_date) as { measured_g: number; measured_at: number } | undefined;
-    const remaining = cal
-      ? Math.max(0, cal.measured_g - ((usedSince.get(coffee.id, g.roast_date, cal.measured_at) as { g: number | null }).g ?? 0))
-      : coffee.bag_g != null && used != null ? Math.max(0, coffee.bag_g - used) : null;
+    // A weighing replaces the arithmetic up to it, a refill adds to it.
+    const remaining = ledger.remaining(g.roast_date);
     // Rate over the span actually brewed from, at least a day, so a bag
     // opened this morning does not extrapolate one shot into a kilo a week.
     const spanDays = u.last_at ? Math.max(1, (u.last_at - g.opened_at) / 86400) : null;
@@ -110,8 +110,9 @@ export function bags(db: DatabaseSync, coffee: CoffeeRow): Bag[] {
     };
   });
   // Periods without a roast date and without shots are not a bag anyone
-  // opened — a coffee switched to and away again — unless it is the current one.
-  return rows.filter((b) => b.roast_date != null || b.shots > 0 || b.current);
+  // opened — a coffee switched to and away again — unless it is the current one
+  // or beans were poured into it.
+  return rows.filter((b) => b.roast_date != null || b.shots > 0 || b.current || ledger.refills.some((r) => r.roast_date === null));
 }
 
 export function stockWarnG(db: DatabaseSync): number {
@@ -132,7 +133,7 @@ export interface Stock {
   /** Remaining is known and under the threshold. */
   low: boolean;
   warn_g: number;
-  /** When what is left was last weighed; null when remaining is bag weight minus doses. */
+  /** When what is left was last weighed; null when it never was. */
   calibrated_at: number | null;
 }
 
